@@ -3,7 +3,7 @@
 // argv/file I/O built-ins, constant folding, and ID2 = FNV-1a(ID1 || "TYPE_v1" || type_buf).
 
 function ty_set(id: i64, ty: i64, is_cvar: i64, is_cexpr: i64, cval: i64): void {
-    if (id < 0 || id >= 4096) { return; }
+    if (id < 0 || id >= 32768) { return; }
     var b: i64 = id * 4;
     type_buf[b + 0] = ty;
     type_buf[b + 1] = is_cvar;
@@ -13,17 +13,17 @@ function ty_set(id: i64, ty: i64, is_cvar: i64, is_cexpr: i64, cval: i64): void 
 }
 
 function ty_get(id: i64): i64 {
-    if (id < 0 || id >= 4096) { return 0; }
+    if (id < 0 || id >= 32768) { return 0; }
     return type_buf[id * 4 + 0];
 }
 
 function ty_is_cexpr(id: i64): i64 {
-    if (id < 0 || id >= 4096) { return 0; }
+    if (id < 0 || id >= 32768) { return 0; }
     return type_buf[id * 4 + 2];
 }
 
 function ty_cval(id: i64): i64 {
-    if (id < 0 || id >= 4096) { return 0; }
+    if (id < 0 || id >= 32768) { return 0; }
     return type_buf[id * 4 + 3];
 }
 
@@ -67,18 +67,18 @@ function tc_check_builtin_args(bid: i64, args: i64, line: i64, col: i64, len: i6
         if (tc_check_expr(a0, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
         return 1;
     }
-    // file_write(fd: i64, b: u8) -> i64
+    // file_write(fd: i64, b: i64) -> i64
     if (bid == 0 - 106) {
         if (argc != 2) { diag_add_error(219, 2, line, col, len); return 1; }
         if (tc_check_expr(a0, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
-        if (tc_check_expr(a1, 2, g_state[28]) != 2) { diag_add_error(219, 2, ast_line(a1), ast_col(a1), ast_len(a1)); }
+        if (tc_check_expr(a1, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a1), ast_col(a1), ast_len(a1)); }
         return 1;
     }
-    // file_close(fd: i64) -> void
+    // file_close(fd: i64) -> i64
     if (bid == 0 - 107) {
-        if (argc != 1) { diag_add_error(219, 2, line, col, len); return 0; }
+        if (argc != 1) { diag_add_error(219, 2, line, col, len); return 1; }
         if (tc_check_expr(a0, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
-        return 0;
+        return 1;
     }
     // write_byte(b: u8) -> void
     if (bid == 0 - 108) {

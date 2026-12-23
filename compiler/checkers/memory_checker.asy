@@ -19,12 +19,12 @@ function memory_checker_run(): i64 {
 
     var fcnt: i64 = g_state[9];
     var i: i64 = 0;
-    while (i < 4096) {
+    while (i < 65536) {
         call_matrix[i] = 0;
         i = i + 1;
     }
     i = 0;
-    while (i < 512) {
+    while (i < 2048) {
         mem_report_buf[i] = 0;
         i = i + 1;
     }
@@ -101,8 +101,8 @@ function memory_checker_run(): i64 {
                 }
             }
             // Record call graph edge
-            if (op == 22 && s1 >= 0 && s1 < 64 && fid < 64) {
-                call_matrix[fid * 64 + s1] = 1;
+            if (op == 22 && s1 >= 0 && s1 < 256 && fid < 256) {
+                call_matrix[fid * 256 + s1] = 1;
             }
 
             k = k + 1;
@@ -123,16 +123,16 @@ function memory_checker_run(): i64 {
 
     // Floyd-Warshall transitive closure for recursion detection
     var n: i64 = fcnt;
-    if (n > 64) { n = 64; }
+    if (n > 256) { n = 256; }
     var fk: i64 = 0;
     while (fk < n) {
         var fi: i64 = 0;
         while (fi < n) {
-            if (call_matrix[fi * 64 + fk] != 0) {
+            if (call_matrix[fi * 256 + fk] != 0) {
                 var fj: i64 = 0;
                 while (fj < n) {
-                    if (call_matrix[fk * 64 + fj] != 0) {
-                        call_matrix[fi * 64 + fj] = 1;
+                    if (call_matrix[fk * 256 + fj] != 0) {
+                        call_matrix[fi * 256 + fj] = 1;
                     }
                     fj = fj + 1;
                 }
@@ -144,7 +144,7 @@ function memory_checker_run(): i64 {
 
     var rf: i64 = 0;
     while (rf < n) {
-        if (call_matrix[rf * 64 + rf] != 0) {
+        if (call_matrix[rf * 256 + rf] != 0) {
             mem_report_buf[rf * 8 + 3] = 1; // UNBOUNDED (recursion)
         }
         rf = rf + 1;

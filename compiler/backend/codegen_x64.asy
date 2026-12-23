@@ -187,7 +187,8 @@ function cg_emit_func_ir(fid: i64): void {
         pi = pi + 1;
     }
 
-    var arg_slots: array[i64, 6] = [0; 6];
+    var arg_stk: array[i64, 64] = [0; 64];
+    var arg_sp: i64 = 0;
     var i: i64 = start;
     while (i < end) {
         var op: i64 = ir_op(i);
@@ -240,15 +241,18 @@ function cg_emit_func_ir(fid: i64): void {
             cg_b(46); cg_b(76); cg_int(fid); cg_b(95); cg_int(dst); cg_nl();
         }
         if (op == 21) {
-            if (dst >= 0 && dst < 6) { arg_slots[dst] = s1; }
+            if (arg_sp >= 0 && arg_sp < 64) { arg_stk[arg_sp] = s1; arg_sp = arg_sp + 1; }
         }
         if (op == 22) {
+            var base_sp: i64 = arg_sp - s2;
+            if (base_sp < 0) { base_sp = 0; }
             var ai: i64 = 0;
             while (ai < s2 && ai < 6) {
-                cg_load_rax(arg_slots[ai]);
+                cg_load_rax(arg_stk[base_sp + ai]);
                 cg_movq(); cg_rax(); cg_cm(); cg_arg_reg(ai); cg_nl();
                 ai = ai + 1;
             }
+            arg_sp = base_sp;
             cg_call_lbl(102, s1);
             if (dst >= 0) { cg_store_rax(dst); }
         }
@@ -267,6 +271,7 @@ function cg_emit_func_ir(fid: i64): void {
             // OP_ARR_INIT / OP_ARR_STORE: base=dst, idx=s1, val=s2, len=imm
             cg_load_rcx(s1);
             cg_emit_oob_check(imm);
+            cg_b(110); cg_b(101); cg_b(103); cg_b(113); cg_sp(); cg_rcx(); cg_nl();
             cg_load_rax(s2);
             // movq %rax, -<(dst+1)*8>(%rbp, %rcx, 8)
             cg_movq(); cg_rax(); cg_cm();
@@ -277,6 +282,7 @@ function cg_emit_func_ir(fid: i64): void {
             // OP_ARR_LOAD: dst=res, idx=s1, base=s2, len=imm
             cg_load_rcx(s1);
             cg_emit_oob_check(imm);
+            cg_b(110); cg_b(101); cg_b(103); cg_b(113); cg_sp(); cg_rcx(); cg_nl();
             cg_movq();
             cg_b(45); cg_int((s2 + 1) * 8);
             cg_b(40); cg_rbp(); cg_cm(); cg_rcx(); cg_cm(); cg_b(56); cg_b(41);
@@ -318,12 +324,15 @@ function cg_emit_func_ir(fid: i64): void {
             }
         }
         if (op >= 36 && op <= 44) {
+            var bbase: i64 = arg_sp - s1;
+            if (bbase < 0) { bbase = 0; }
             var bi: i64 = 0;
             while (bi < s1 && bi < 6) {
-                cg_load_rax(arg_slots[bi]);
+                cg_load_rax(arg_stk[bbase + bi]);
                 cg_movq(); cg_rax(); cg_cm(); cg_arg_reg(bi); cg_nl();
                 bi = bi + 1;
             }
+            arg_sp = bbase;
             // call rt_b<op>
             cg_b(99); cg_b(97); cg_b(108); cg_b(108); cg_sp();
             cg_b(114); cg_b(116); cg_b(95); cg_b(98); cg_int(op); cg_nl();
@@ -371,26 +380,137 @@ function cg_emit_rt_helpers(): void {
     cg_b(115); cg_b(121); cg_b(115); cg_b(99); cg_b(97); cg_b(108); cg_b(108); cg_nl();
     cg_b(114); cg_b(101); cg_b(116); cg_nl();
 
-    // rt_wi: minimal newline-terminated integer writer (reuses rt_b44)
-    cg_b(114); cg_b(116); cg_b(95); cg_b(119); cg_b(105); cg_b(58); cg_nl();
-    cg_b(112); cg_b(117); cg_b(115); cg_b(104); cg_b(113); cg_sp(); cg_rbp(); cg_nl();
-    cg_movq(); cg_rsp(); cg_cm(); cg_rbp(); cg_nl();
-    cg_b(115); cg_b(117); cg_b(98); cg_b(113); cg_sp(); cg_b(36); cg_int(32); cg_cm(); cg_rsp(); cg_nl();
-    cg_movq(); cg_rdi(); cg_cm(); cg_rax(); cg_nl();
-    // simple single-digit/zero/loop via stack buffer
-    cg_b(108); cg_b(101); cg_b(97); cg_b(113); cg_sp(); cg_b(45); cg_int(1); cg_b(40); cg_rbp(); cg_b(41); cg_cm(); cg_rsi(); cg_nl();
-    cg_b(109); cg_b(111); cg_b(118); cg_b(98); cg_sp(); cg_b(36); cg_int(10); cg_cm(); cg_b(40); cg_rsi(); cg_b(41); cg_nl();
-    cg_b(109); cg_b(111); cg_b(118); cg_b(113); cg_sp(); cg_b(36); cg_int(1); cg_cm(); cg_rdx(); cg_nl();
-    cg_b(115); cg_b(117); cg_b(98); cg_b(113); cg_sp(); cg_b(36); cg_int(1); cg_cm(); cg_rsi(); cg_nl();
-    cg_b(97); cg_b(100); cg_b(100); cg_b(113); cg_sp(); cg_b(36); cg_int(48); cg_cm(); cg_rax(); cg_nl();
-    cg_b(109); cg_b(111); cg_b(118); cg_b(98); cg_sp(); cg_b(37); cg_b(97); cg_b(108); cg_cm(); cg_b(40); cg_rsi(); cg_b(41); cg_nl();
-    cg_b(97); cg_b(100); cg_b(100); cg_b(113); cg_sp(); cg_b(36); cg_int(1); cg_cm(); cg_rdx(); cg_nl();
-    cg_movq(); cg_b(36); cg_b(49); cg_cm(); cg_rdi(); cg_nl();
-    cg_mov_imm_rax(1);
-    cg_b(115); cg_b(121); cg_b(115); cg_b(99); cg_b(97); cg_b(108); cg_b(108); cg_nl();
-    cg_movq(); cg_rbp(); cg_cm(); cg_rsp(); cg_nl();
-    cg_b(112); cg_b(111); cg_b(112); cg_b(113); cg_sp(); cg_rbp(); cg_nl();
-    cg_b(114); cg_b(101); cg_b(116); cg_nl();
+    // rt_b37..rt_b42 + full signed 64-bit rt_wi
+    cg_b(114);cg_b(116);cg_b(95);cg_b(98);cg_b(51);cg_b(55);cg_b(58);cg_nl();
+    cg_b(116);cg_b(101);cg_b(115);cg_b(116);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(115);cg_b(32);cg_b(46);cg_b(97);cg_b(108);cg_b(49);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(99);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(103);cg_b(101);cg_b(32);cg_b(46);cg_b(97);cg_b(108);cg_b(49);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(118);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(40);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(56);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_nl();
+    cg_b(120);cg_b(111);cg_b(114);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(46);cg_b(97);cg_b(108);cg_b(48);cg_b(58);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(98);cg_b(32);cg_b(36);cg_b(48);cg_b(44);cg_b(40);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_b(44);cg_b(49);cg_b(41);cg_nl();
+    cg_b(106);cg_b(101);cg_b(32);cg_b(46);cg_b(97);cg_b(108);cg_b(50);cg_nl();
+    cg_b(105);cg_b(110);cg_b(99);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(106);cg_b(109);cg_b(112);cg_b(32);cg_b(46);cg_b(97);cg_b(108);cg_b(48);cg_nl();
+    cg_b(46);cg_b(97);cg_b(108);cg_b(49);cg_b(58);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(45);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(46);cg_b(97);cg_b(108);cg_b(50);cg_b(58);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(114);cg_b(116);cg_b(95);cg_b(98);cg_b(51);cg_b(56);cg_b(58);cg_nl();
+    cg_b(116);cg_b(101);cg_b(115);cg_b(116);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(115);cg_b(32);cg_b(46);cg_b(97);cg_b(98);cg_b(49);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(99);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(103);cg_b(101);cg_b(32);cg_b(46);cg_b(97);cg_b(98);cg_b(49);cg_nl();
+    cg_b(116);cg_b(101);cg_b(115);cg_b(116);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_nl();
+    cg_b(106);cg_b(115);cg_b(32);cg_b(46);cg_b(97);cg_b(98);cg_b(49);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(118);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(40);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(56);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_nl();
+    cg_b(120);cg_b(111);cg_b(114);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_nl();
+    cg_b(46);cg_b(97);cg_b(98);cg_b(48);cg_b(58);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(98);cg_b(32);cg_b(36);cg_b(48);cg_b(44);cg_b(40);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_b(44);cg_b(49);cg_b(41);cg_nl();
+    cg_b(106);cg_b(101);cg_b(32);cg_b(46);cg_b(97);cg_b(98);cg_b(49);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_nl();
+    cg_b(106);cg_b(101);cg_b(32);cg_b(46);cg_b(97);cg_b(98);cg_b(50);cg_nl();
+    cg_b(105);cg_b(110);cg_b(99);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_nl();
+    cg_b(106);cg_b(109);cg_b(112);cg_b(32);cg_b(46);cg_b(97);cg_b(98);cg_b(48);cg_nl();
+    cg_b(46);cg_b(97);cg_b(98);cg_b(50);cg_b(58);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(122);cg_b(98);cg_b(113);cg_b(32);cg_b(40);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_b(44);cg_b(49);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(46);cg_b(97);cg_b(98);cg_b(49);cg_b(58);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(45);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(114);cg_b(116);cg_b(95);cg_b(98);cg_b(51);cg_b(57);cg_b(58);cg_nl();
+    cg_b(116);cg_b(101);cg_b(115);cg_b(116);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(115);cg_b(32);cg_b(46);cg_b(102);cg_b(111);cg_b(49);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(99);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(103);cg_b(101);cg_b(32);cg_b(46);cg_b(102);cg_b(111);cg_b(49);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(118);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(40);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(56);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(120);cg_b(111);cg_b(114);cg_b(108);cg_b(32);cg_b(37);cg_b(101);cg_b(115);cg_b(105);cg_b(44);cg_b(37);cg_b(101);cg_b(115);cg_b(105);cg_nl();
+    cg_b(120);cg_b(111);cg_b(114);cg_b(108);cg_b(32);cg_b(37);cg_b(101);cg_b(100);cg_b(120);cg_b(44);cg_b(37);cg_b(101);cg_b(100);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(108);cg_b(32);cg_b(36);cg_b(50);cg_b(44);cg_b(37);cg_b(101);cg_b(97);cg_b(120);cg_nl();
+    cg_b(115);cg_b(121);cg_b(115);cg_b(99);cg_b(97);cg_b(108);cg_b(108);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(46);cg_b(102);cg_b(111);cg_b(49);cg_b(58);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(45);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(114);cg_b(116);cg_b(95);cg_b(98);cg_b(52);cg_b(48);cg_b(58);cg_nl();
+    cg_b(116);cg_b(101);cg_b(115);cg_b(116);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(115);cg_b(32);cg_b(46);cg_b(102);cg_b(119);cg_b(49);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(99);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(106);cg_b(103);cg_b(101);cg_b(32);cg_b(46);cg_b(102);cg_b(119);cg_b(49);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(114);cg_b(116);cg_b(95);cg_b(97);cg_b(114);cg_b(103);cg_b(118);cg_b(40);cg_b(37);cg_b(114);cg_b(105);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(40);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(56);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(108);cg_b(32);cg_b(36);cg_b(53);cg_b(55);cg_b(55);cg_b(44);cg_b(37);cg_b(101);cg_b(115);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(108);cg_b(32);cg_b(36);cg_b(52);cg_b(50);cg_b(48);cg_b(44);cg_b(37);cg_b(101);cg_b(100);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(108);cg_b(32);cg_b(36);cg_b(50);cg_b(44);cg_b(37);cg_b(101);cg_b(97);cg_b(120);cg_nl();
+    cg_b(115);cg_b(121);cg_b(115);cg_b(99);cg_b(97);cg_b(108);cg_b(108);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(46);cg_b(102);cg_b(119);cg_b(49);cg_b(58);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(45);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(114);cg_b(116);cg_b(95);cg_b(98);cg_b(52);cg_b(49);cg_b(58);cg_nl();
+    cg_b(115);cg_b(117);cg_b(98);cg_b(113);cg_b(32);cg_b(36);cg_b(56);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(108);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(101);cg_b(100);cg_b(120);cg_nl();
+    cg_b(120);cg_b(111);cg_b(114);cg_b(108);cg_b(32);cg_b(37);cg_b(101);cg_b(97);cg_b(120);cg_b(44);cg_b(37);cg_b(101);cg_b(97);cg_b(120);cg_nl();
+    cg_b(115);cg_b(121);cg_b(115);cg_b(99);cg_b(97);cg_b(108);cg_b(108);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(113);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(106);cg_b(110);cg_b(101);cg_b(32);cg_b(46);cg_b(102);cg_b(114);cg_b(49);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(122);cg_b(98);cg_b(113);cg_b(32);cg_b(40);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(97);cg_b(100);cg_b(100);cg_b(113);cg_b(32);cg_b(36);cg_b(56);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(46);cg_b(102);cg_b(114);cg_b(49);cg_b(58);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(45);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(97);cg_b(100);cg_b(100);cg_b(113);cg_b(32);cg_b(36);cg_b(56);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(114);cg_b(116);cg_b(95);cg_b(98);cg_b(52);cg_b(50);cg_b(58);cg_nl();
+    cg_b(115);cg_b(117);cg_b(98);cg_b(113);cg_b(32);cg_b(36);cg_b(56);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(98);cg_b(32);cg_b(37);cg_b(115);cg_b(105);cg_b(108);cg_b(44);cg_b(40);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_b(41);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(108);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(101);cg_b(100);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(108);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(101);cg_b(97);cg_b(120);cg_nl();
+    cg_b(115);cg_b(121);cg_b(115);cg_b(99);cg_b(97);cg_b(108);cg_b(108);cg_nl();
+    cg_b(97);cg_b(100);cg_b(100);cg_b(113);cg_b(32);cg_b(36);cg_b(56);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
+    cg_b(114);cg_b(116);cg_b(95);cg_b(119);cg_b(105);cg_b(58);cg_nl();
+    cg_b(112);cg_b(117);cg_b(115);cg_b(104);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_b(44);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_nl();
+    cg_b(115);cg_b(117);cg_b(98);cg_b(113);cg_b(32);cg_b(36);cg_b(51);cg_b(50);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(108);cg_b(101);cg_b(97);cg_b(113);cg_b(32);cg_b(45);cg_b(49);cg_b(40);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(98);cg_b(32);cg_b(36);cg_b(49);cg_b(48);cg_b(44);cg_b(40);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_b(41);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_nl();
+    cg_b(120);cg_b(111);cg_b(114);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(56);cg_b(44);cg_b(37);cg_b(114);cg_b(56);cg_nl();
+    cg_b(116);cg_b(101);cg_b(115);cg_b(116);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(106);cg_b(110);cg_b(115);cg_b(32);cg_b(46);cg_b(119);cg_b(105);cg_b(48);cg_nl();
+    cg_b(110);cg_b(101);cg_b(103);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(56);cg_nl();
+    cg_b(46);cg_b(119);cg_b(105);cg_b(48);cg_b(58);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(49);cg_b(48);cg_b(44);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_nl();
+    cg_b(46);cg_b(119);cg_b(105);cg_b(49);cg_b(58);cg_nl();
+    cg_b(120);cg_b(111);cg_b(114);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_nl();
+    cg_b(100);cg_b(105);cg_b(118);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(99);cg_b(120);cg_nl();
+    cg_b(97);cg_b(100);cg_b(100);cg_b(98);cg_b(32);cg_b(36);cg_b(52);cg_b(56);cg_b(44);cg_b(37);cg_b(100);cg_b(108);cg_nl();
+    cg_b(100);cg_b(101);cg_b(99);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(98);cg_b(32);cg_b(37);cg_b(100);cg_b(108);cg_b(44);cg_b(40);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_b(41);cg_nl();
+    cg_b(99);cg_b(109);cg_b(112);cg_b(113);cg_b(32);cg_b(36);cg_b(48);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(106);cg_b(110);cg_b(101);cg_b(32);cg_b(46);cg_b(119);cg_b(105);cg_b(49);cg_nl();
+    cg_b(116);cg_b(101);cg_b(115);cg_b(116);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(56);cg_b(44);cg_b(37);cg_b(114);cg_b(56);cg_nl();
+    cg_b(106);cg_b(122);cg_b(32);cg_b(46);cg_b(119);cg_b(105);cg_b(50);cg_nl();
+    cg_b(100);cg_b(101);cg_b(99);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(98);cg_b(32);cg_b(36);cg_b(52);cg_b(53);cg_b(44);cg_b(40);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_b(41);cg_nl();
+    cg_b(46);cg_b(119);cg_b(105);cg_b(50);cg_b(58);cg_nl();
+    cg_b(108);cg_b(101);cg_b(97);cg_b(113);cg_b(32);cg_b(40);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_b(41);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_nl();
+    cg_b(115);cg_b(117);cg_b(98);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(115);cg_b(105);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(120);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(100);cg_b(105);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
+    cg_b(115);cg_b(121);cg_b(115);cg_b(99);cg_b(97);cg_b(108);cg_b(108);cg_nl();
+    cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
+    cg_b(112);cg_b(111);cg_b(112);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_b(nl();
+    cg_b(114);cg_b(101);cg_b(116);cg_nl();
     return;
 }
 

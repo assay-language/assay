@@ -17,31 +17,31 @@
 
 var g_state: array[i64, 64] = [0; 64];
 
-var source_buf: array[u8, 65536] = [0; 65536];
-var out_asm_buf: array[u8, 262144] = [0; 262144];
+var source_buf: array[u8, 262144] = [0; 262144];
+var out_asm_buf: array[u8, 4194304] = [0; 4194304];
 var scratch_buf: array[u8, 512] = [0; 512];
-var call_matrix: array[u8, 4096] = [0; 4096];
+var call_matrix: array[u8, 65536] = [0; 65536];
 
 // Tokens: 4096 entries x 4 i64 (kind, line|col, off|len, val)
-var tokens_buf: array[i64, 16384] = [0; 16384];
+var tokens_buf: array[i64, 262144] = [0; 262144];
 
 // AST nodes: 4096 entries x 8 i64 (kind, type, line, col, len, c0|c1, c2|next, val/extra)
-var ast_buf: array[i64, 32768] = [0; 32768];
+var ast_buf: array[i64, 262144] = [0; 262144];
 
 // Symbols: 512 entries x 8 i64 (kind, type, slot, scope, func, flags, noff|nlen, arrlen|ast)
-var sym_buf: array[i64, 4096] = [0; 4096];
+var sym_buf: array[i64, 32768] = [0; 32768];
 
 // Type table: 4096 entries x 4 i64 (type, is_const_var, is_const_expr, const_val)
-var type_buf: array[i64, 16384] = [0; 16384];
+var type_buf: array[i64, 131072] = [0; 131072];
 
 // Functions: 64 entries x 8 i64
-var func_buf: array[i64, 512] = [0; 512];
+var func_buf: array[i64, 2048] = [0; 2048];
 
 // Flat IR: 8192 entries x 4 i64 (op|type, dst|src1, src2|line, imm)
-var ir_buf: array[i64, 32768] = [0; 32768];
+var ir_buf: array[i64, 262144] = [0; 262144];
 
 // Memory report: 64 entries x 8 i64
-var mem_report_buf: array[i64, 512] = [0; 512];
+var mem_report_buf: array[i64, 2048] = [0; 2048];
 
 // Diagnostics: 16 errors + 16 warnings, each 8 i64
 var err_buf: array[i64, 128] = [0; 128];
@@ -58,12 +58,12 @@ function mem_reset(): void {
     g_state[34] = 1;
 
     i = 0;
-    while (i < 4096) {
+    while (i < 65536) {
         call_matrix[i] = 0;
         i = i + 1;
     }
     i = 0;
-    while (i < 512) {
+    while (i < 2048) {
         mem_report_buf[i] = 0;
         i = i + 1;
     }

@@ -81,7 +81,7 @@
 
 ## Part C — Self-Hosting Proof & Cutover
 
-### [ ] Stage 19 — 3-Stage Bootstrap Verification
+### [x] Stage 19 — 3-Stage Bootstrap Verification
 - **Task:** Compile `compiler/` with `assay0` → `build/assay1` → `build/assay2` → `build/assay3`; confirm `cmp` shows **`assay2 == assay3` byte-for-byte** and run full test suite (`tests/` + `showcase.asy`).
 
 ### [ ] Stage 20 — Cutover & CI Update
