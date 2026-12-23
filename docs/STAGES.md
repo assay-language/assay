@@ -56,7 +56,7 @@
 ### [x] Stage 11 — `compiler/core/memory.asy`
 - **Task:** Static top-level arrays & shared state for source, tokens, AST, symbols, types, functions, IR, memory report, errors/warnings, IDs, and output `.s`.
 
-### [ ] Stage 12 — `compiler/core/io.asy` & `compiler/core/hash.asy`
+### [x] Stage 12 — `compiler/core/io.asy` & `compiler/core/hash.asy`
 - **Task:** File I/O helpers, decimal/hex/string writers, and 64-bit chained FNV-1a hashing using Assay bitwise ops.
 
 ### [ ] Stage 13 — `compiler/core/diagnostics.asy`
