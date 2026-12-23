@@ -59,7 +59,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
   - Emit `mem_report_buf` + chained `ID₃`
 - **Done when:** Memory Report table displays accurate byte stats & recursion status, and `E3xx` rules exit `4`.
 
-### [ ] Stage 7 — Final Verdict Checker (`stage0/checkers/verdict_checker.s`)
+### [x] Stage 7 — Final Verdict Checker (`stage0/checkers/verdict_checker.s`)
 - **Files:** `stage0/checkers/verdict_checker.s`
 - **Goal:**
   - Independently recompute and verify chained `ID₁ → ID₂ → ID₃` against live buffers
