@@ -310,9 +310,23 @@ memory_checker_run:
     jne .Lmc_dm_emit
     movl $302, %edi
 .Lmc_dm_emit:
+    movl IR_LINE(%rcx), %edi
+    movl $'/', %esi
+    cmpl $OP_MOD, IR_OP(%rcx)
+    jne .Lmc_dm_col
+    movl $'%', %esi
+.Lmc_dm_col:
+    call mc_find_op_col         # eax = 1-based col of '/' or '%'
+    movl %eax, %ecx
+    movq 8(%rsp), %rcx
+    movl $301, %edi
+    cmpl $OP_MOD, IR_OP(%rcx)
+    jne .Lmc_dm_code_ok
+    movl $302, %edi
+.Lmc_dm_code_ok:
     movl $DIAG_MEM, %esi
     movl IR_LINE(%rcx), %edx
-    movl $1, %ecx
+    movl %eax, %ecx
     movl $1, %r8d
     leaq det_div_zero(%rip), %r9
     call diag_add_error
@@ -600,6 +614,59 @@ mc_slot_get_const:
 .Lmsg_no:
     xorl %eax, %eax
     xorl %edx, %edx
+    ret
+
+# mc_find_op_col(edi = target_line, sil = op_char) -> eax = 1-based col (fallback 1)
+# Skips '//' line comments so '/' matches the division operator, not a comment.
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, r8, r9, r10, r11
+mc_find_op_col:
+    testl %edi, %edi
+    jle .Lmfo_def
+    leaq source_buf(%rip), %r8
+    movq source_len(%rip), %r9
+    xorl %ecx, %ecx              # byte offset
+    movl $1, %r10d               # current line
+.Lmfo_seek:
+    cmpl %edi, %r10d
+    je .Lmfo_scan_init
+    cmpq %r9, %rcx
+    jae .Lmfo_def
+    cmpb $'\n', (%r8, %rcx, 1)
+    jne .Lmfo_seek_adv
+    incl %r10d
+.Lmfo_seek_adv:
+    incq %rcx
+    jmp .Lmfo_seek
+.Lmfo_scan_init:
+    movl $1, %r11d               # 1-based col
+.Lmfo_scan:
+    cmpq %r9, %rcx
+    jae .Lmfo_def
+    movzbl (%r8, %rcx, 1), %eax
+    cmpb $'\n', %al
+    je .Lmfo_def
+    cmpb $'\r', %al
+    je .Lmfo_def
+    # Stop at '//' comment start
+    cmpb $'/', %al
+    jne .Lmfo_chk
+    movq %rcx, %rdx
+    incq %rdx
+    cmpq %r9, %rdx
+    jae .Lmfo_chk
+    cmpb $'/', (%r8, %rdx, 1)
+    je .Lmfo_def
+.Lmfo_chk:
+    cmpb %sil, %al
+    je .Lmfo_found
+    incq %rcx
+    incl %r11d
+    jmp .Lmfo_scan
+.Lmfo_found:
+    movl %r11d, %eax
+    ret
+.Lmfo_def:
+    movl $1, %eax
     ret
 
 # ---------------------------------------------------------------------------

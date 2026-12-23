@@ -256,7 +256,20 @@ diag_print_card:
     jnz .Ldpc_have_path
     leaq str_no_file(%rip), %rdi
 .Ldpc_have_path:
-    movq %rdi, 0(%rsp)           # save filename ptr
+    # Use basename (everything after last '/') so long paths never blow out box width
+    movq %rdi, %rax
+.Ldpc_base_loop:
+    movzbl (%rax), %ecx
+    testb %cl, %cl
+    jz .Ldpc_base_done
+    cmpb $'/', %cl
+    jne .Ldpc_base_next
+    leaq 1(%rax), %rdi
+.Ldpc_base_next:
+    incq %rax
+    jmp .Ldpc_base_loop
+.Ldpc_base_done:
+    movq %rdi, 0(%rsp)           # save basename ptr
     call str_len
     addq %rax, %rbp
     movl DE_LINE(%rbx), %edi
@@ -347,6 +360,9 @@ diag_print_card:
     jge .Ldpc_dash_ok
     movl $2, %edx
 .Ldpc_dash_ok:
+    # Save exact bottom inner dash count in %rbp so bottom border always matches top
+    addq %rdx, %rbp
+    addq $2, %rbp
     movl $FD_ERR, %edi
     leaq box_h(%rip), %rsi       # UTF-8 "─" repeated rdx times
     call .Lwrite_utf8_repeat
@@ -571,7 +587,7 @@ diag_print_card:
     call io_write_str
     movl $FD_ERR, %edi
     leaq box_h(%rip), %rsi
-    movl $64, %edx
+    movq %rbp, %rdx
     call .Lwrite_utf8_repeat
     movl $FD_ERR, %edi
     leaq box_br_nl(%rip), %rsi   # "╯\n"
