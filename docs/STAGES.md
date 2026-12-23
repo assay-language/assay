@@ -68,7 +68,7 @@
 ### [x] Stage 15 — `compiler/checkers/type_checker.asy`
 - **Task:** Port strict type checking (`i64`, `u8`, `bool`, `void`, `array[T, N]`, bitwise, `const`, `argv`/file built-ins) and `ID₂`.
 
-### [ ] Stage 16 — `compiler/ir/ir_lower.asy`
+### [x] Stage 16 — `compiler/ir/ir_lower.asy`
 - **Task:** Port flat 32-byte IR lowering (short-circuit `&&`/`||`, arrays, bitwise, syscalls) and `--dump-ir`.
 
 ### [ ] Stage 17 — `compiler/checkers/memory_checker.asy` & `verdict_checker.asy`
