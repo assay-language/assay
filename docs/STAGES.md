@@ -59,7 +59,7 @@
 ### [x] Stage 12 — `compiler/core/io.asy` & `compiler/core/hash.asy`
 - **Task:** File I/O helpers, decimal/hex/string writers, and 64-bit chained FNV-1a hashing using Assay bitwise ops.
 
-### [ ] Stage 13 — `compiler/core/diagnostics.asy`
+### [x] Stage 13 — `compiler/core/diagnostics.asy`
 - **Task:** Central error catalog (`E0xx`–`E4xx`, `W3xx` + optional `hint:`), ANSI Unicode cards, dynamic-width Memory Table, and Final Verdict Box.
 
 ### [ ] Stage 14 — `compiler/frontend/code_checker.asy`

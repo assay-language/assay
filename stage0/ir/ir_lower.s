@@ -46,7 +46,7 @@
 .equ TYPE_ENTRY_SIZE, 32
 .equ FUNC_CAP,        64
 .equ FUNC_SIZE,       64
-.equ IR_CAP,          8192
+.equ IR_CAP,          32768
 .equ IR_SIZE,         32
 .equ MAX_LOOP_DEPTH,  32
 .equ MAX_CALL_ARGS,   6
