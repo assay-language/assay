@@ -65,7 +65,7 @@
 ### [x] Stage 14 — `compiler/frontend/code_checker.asy`
 - **Task:** Port lexer, recursive-descent parser (v0.1 + bitwise + `array[T, N]`), two-pass scopes, checks, and `ID₁`.
 
-### [ ] Stage 15 — `compiler/checkers/type_checker.asy`
+### [x] Stage 15 — `compiler/checkers/type_checker.asy`
 - **Task:** Port strict type checking (`i64`, `u8`, `bool`, `void`, `array[T, N]`, bitwise, `const`, `argv`/file built-ins) and `ID₂`.
 
 ### [ ] Stage 16 — `compiler/ir/ir_lower.asy`
