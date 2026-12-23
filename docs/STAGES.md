@@ -49,7 +49,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
   - Support `--dump-ir` printer for inspection
 - **Done when:** Sample `.asy` programs dump clean, readable flat IR instructions matching every source construct.
 
-### [ ] Stage 6 — Memory Checker (`stage0/checkers/memory_checker.s`)
+### [x] Stage 6 — Memory Checker (`stage0/checkers/memory_checker.s`)
 - **Files:** `stage0/checkers/memory_checker.s`
 - **Goal:**
   - Compute per-function allocated stack bytes (16-byte aligned), logically used bytes, and padding/waste bytes
