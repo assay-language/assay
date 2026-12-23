@@ -509,7 +509,7 @@ function cg_emit_rt_helpers(): void {
     cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(36);cg_b(49);cg_b(44);cg_b(37);cg_b(114);cg_b(97);cg_b(120);cg_nl();
     cg_b(115);cg_b(121);cg_b(115);cg_b(99);cg_b(97);cg_b(108);cg_b(108);cg_nl();
     cg_b(109);cg_b(111);cg_b(118);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_b(44);cg_b(37);cg_b(114);cg_b(115);cg_b(112);cg_nl();
-    cg_b(112);cg_b(111);cg_b(112);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_b(nl();
+    cg_b(112);cg_b(111);cg_b(112);cg_b(113);cg_b(32);cg_b(37);cg_b(114);cg_b(98);cg_b(112);cg_nl();
     cg_b(114);cg_b(101);cg_b(116);cg_nl();
     return;
 }
