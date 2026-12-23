@@ -53,7 +53,7 @@
 
 ## Part B — Self-Hosted Compiler (`compiler/` in Assay `.asy`)
 
-### [ ] Stage 11 — `compiler/core/memory.asy`
+### [x] Stage 11 — `compiler/core/memory.asy`
 - **Task:** Static top-level arrays & shared state for source, tokens, AST, symbols, types, functions, IR, memory report, errors/warnings, IDs, and output `.s`.
 
 ### [ ] Stage 12 — `compiler/core/io.asy` & `compiler/core/hash.asy`
