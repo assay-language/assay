@@ -13,7 +13,7 @@
 | `stage0/core/io.s` | Raw Linux syscall wrappers, string/decimal/hex output helpers | — |
 | `stage0/core/memory.s` | Static `.bss` buffers, counters, and shared global state (`id1..id3`, `verdict_ok`) | `.bss` arenas |
 | `stage0/core/hash.s` | 64-bit chained FNV-1a digest routines | hash accumulator |
-| `stage0/core/diagnostics.s` | Error/warning catalog (`E1xx`–`E4xx`, `W3xx`), optional `hint:`, ANSI box renderer, Memory Report table, Final Verdict Box | `err_buf`, `warn_buf` |
+| `stage0/core/diagnostics.s` | Error/warning catalog (`E0xx`–`E4xx`, `W3xx`), optional `hint:`, ANSI box renderer, Memory Report table, Final Verdict Box | `err_buf`, `warn_buf` |
 | `stage0/frontend/code_checker.s` | Lexer, parser, scopes, loop/return/main checks | `tokens_buf`, `ast_buf`, `sym_buf`, `id1` |
 | `stage0/checkers/type_checker.s` | Exact type & `const` checking, `u8` bounds, `write(i64)` check | `type_buf`, `id2` |
 | `stage0/ir/ir_lower.s` | Flattens AST + types to 32-byte `IROp` records, assigns slots & labels | `func_buf`, `ir_buf` |

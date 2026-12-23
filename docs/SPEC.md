@@ -116,6 +116,13 @@ primary     = INT_LIT
 
 All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostics.s` owns a default message and an **optional** `hint:` string (shown only when an accurate, concrete fix exists).
 
+### System / I/O — `E0xx` (exit `1`)
+| Code | Trigger |
+| :--- | :--- |
+| `E001` | Invalid CLI arguments / input file not found or unreadable |
+| `E002` | Source file exceeds `65536` bytes (`source_buf` limit) |
+| `E003` | Static compiler table full (tokens, AST, symbols, functions, IR) |
+
 ### `CODE CHECKER` — `E1xx` (exit `2`)
 | Code | Trigger |
 | :--- | :--- |
@@ -131,6 +138,8 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 | `E110` | `break;` or `continue;` used outside `while` loop |
 | `E111` | Non-`void` function missing return on all paths |
 | `E112` | Too many function parameters (max 6 in v0.1) |
+| `E113` | Identifier too long (> 31 bytes) or integer literal overflow |
+| `E114` | `function main` must take zero parameters and return `i64` |
 
 ### `TYPE CHECKER` — `E2xx` (exit `3`)
 | Code | Trigger |
@@ -145,6 +154,8 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 | `E208` | Return value type does not match function signature |
 | `E209` | `write(x);` requires `i64` |
 | `E210` | Assigned expression type does not match variable type |
+| `E211` | `void` function call cannot be used as a value in an expression |
+| `E212` | Missing value on `return;` in non-`void` function (or value returned from `: void`) |
 
 ### `MEMORY CHECKER` — `E3xx` (exit `4`) & `W3xx` (warnings)
 | Code | Kind | Trigger |
