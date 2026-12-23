@@ -84,7 +84,7 @@
 ### [x] Stage 19 — 3-Stage Bootstrap Verification
 - **Task:** Compile `compiler/` with `assay0` → `build/assay1` → `build/assay2` → `build/assay3`; confirm `cmp` shows **`assay2 == assay3` byte-for-byte** and run full test suite (`tests/` + `showcase.asy`).
 
-### [ ] Stage 20 — Cutover & CI Update
+### [x] Stage 20 — Cutover & CI Update
 - **Task:** Save backup seed binary in `bootstrap/`, archive or remove `stage0/`, update `build.sh`, `README.md`, and `.github/workflows/ci.yml` to build with self-hosted Assay; verify green CI.
 
 ---

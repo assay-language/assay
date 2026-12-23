@@ -22,8 +22,8 @@ jobs:
           chmod +x build.sh
           ./build.sh check-layout
 
-      - name: Build Stage-0 compiler
-        run: ./build.sh build
+      - name: Build & verify 3-stage self-hosting bootstrap
+        run: ./build.sh bootstrap
 
-      - name: Run test suite
+      - name: Run full test suite (self-hosted compiler)
         run: ./build.sh test

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Assay Stage-0 build & test script (Linux x86_64 — pure GNU as + ld, zero libc)
+# Assay v0.2 build, self-hosting bootstrap & test script (Linux x86_64 — pure GNU as + ld, zero libc)
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$ROOT_DIR/build"
-STAGE0_DIR="$ROOT_DIR/stage0"
-BIN="$BUILD_DIR/assay0"
+STAGE0_DIR="$ROOT_DIR/archive/stage0"
+SEED_BIN="$ROOT_DIR/bootstrap/assay-seed"
+ASSAY0_BIN="$BUILD_DIR/assay0"
+BIN="$BUILD_DIR/assay"
 MAX_FILES_PER_DIR=5
 
 cmd="${1:-build}"
@@ -30,16 +32,46 @@ check_layout() {
     echo "layout ok (every folder has <= $MAX_FILES_PER_DIR files)"
 }
 
-build_stage0() {
+verify_static() {
+    local target="$1"
+    if readelf -d "$target" 2>/dev/null | grep -q 'NEEDED'; then
+        echo "ERROR: $target must have zero dynamic library dependencies!" >&2
+        exit 1
+    fi
+}
+
+bundle_compiler() {
+    local comp_dir="$ROOT_DIR/compiler"
+    local out="${1:-$BUILD_DIR/compiler_bundle.asy}"
+    if [ ! -d "$comp_dir" ]; then
+        echo "compiler/ not found (nothing to bundle)." >&2
+        exit 1
+    fi
+    mkdir -p "$(dirname "$out")"
+    mapfile -t srcs < <(find "$comp_dir" -type f -name '*.asy' | sort)
+    if [ "${#srcs[@]}" -eq 0 ]; then
+        echo "No .asy files found in compiler/" >&2
+        exit 1
+    fi
+    : > "$out"
+    for f in "${srcs[@]}"; do
+        echo "// --- ${f#"$ROOT_DIR/"} ---" >> "$out"
+        cat "$f" >> "$out"
+        echo "" >> "$out"
+    done
+    echo "bundled ${#srcs[@]} file(s) -> $out"
+}
+
+build_stage0_fallback() {
     if [ ! -d "$STAGE0_DIR" ]; then
-        echo "stage0/ not created yet (nothing to assemble)."
-        return 0
+        echo "ERROR: neither bootstrap/assay-seed nor archive/stage0/ found." >&2
+        exit 1
     fi
 
     mapfile -t sources < <(find "$STAGE0_DIR" -type f -name '*.s' | sort)
     if [ "${#sources[@]}" -eq 0 ]; then
-        echo "No .s files found in stage0/ yet (nothing to assemble)."
-        return 0
+        echo "ERROR: no .s files found in archive/stage0/." >&2
+        exit 1
     fi
 
     mkdir -p "$BUILD_DIR/obj"
@@ -49,20 +81,87 @@ build_stage0() {
         rel="${src#"$STAGE0_DIR/"}"
         obj="$BUILD_DIR/obj/${rel%.s}.o"
         mkdir -p "$(dirname "$obj")"
-        echo "  AS  stage0/$rel"
+        echo "  AS  archive/stage0/$rel"
         as --64 -o "$obj" "$src"
         objects+=("$obj")
     done
 
     echo "  LD  build/assay0"
-    ld -o "$BIN" "${objects[@]}"
+    ld -o "$ASSAY0_BIN" "${objects[@]}"
+    verify_static "$ASSAY0_BIN"
+    echo "stage0 fallback ok: $ASSAY0_BIN (static, zero libc)"
+}
 
-    # Verify zero dynamic / libc dependencies
-    if readelf -d "$BIN" 2>/dev/null | grep -q 'NEEDED'; then
-        echo "ERROR: build/assay0 must have zero dynamic library dependencies!" >&2
-        exit 1
+get_seed_compiler() {
+    if [ -x "$SEED_BIN" ]; then
+        echo "$SEED_BIN"
+        return 0
     fi
-    echo "build ok: $BIN (static, zero libc)"
+    build_stage0_fallback >&2
+    echo "$ASSAY0_BIN"
+}
+
+build_self_hosted() {
+    mkdir -p "$BUILD_DIR"
+    local seed
+    seed="$(get_seed_compiler)"
+    local bundle="$BUILD_DIR/compiler_bundle.asy"
+    bundle_compiler "$bundle"
+
+    echo "  ASSAY  $bundle -> build/assay.s (using ${seed#"$ROOT_DIR/"})"
+    "$seed" "$bundle" "$BUILD_DIR/assay.s" >/dev/null
+    as --64 -o "$BUILD_DIR/assay.o" "$BUILD_DIR/assay.s"
+    ld -o "$BIN" "$BUILD_DIR/assay.o"
+    verify_static "$BIN"
+    echo "build ok: $BIN (self-hosted, static, zero libc)"
+}
+
+run_bootstrap() {
+    mkdir -p "$BUILD_DIR"
+    local seed
+    seed="$(get_seed_compiler)"
+    local bundle="$BUILD_DIR/compiler_bundle.asy"
+    bundle_compiler "$bundle"
+
+    echo "=== Stage 1: seed -> build/assay1 ==="
+    "$seed" "$bundle" "$BUILD_DIR/assay1.s" >/dev/null
+    as --64 -o "$BUILD_DIR/assay1.o" "$BUILD_DIR/assay1.s"
+    ld -o "$BUILD_DIR/assay1" "$BUILD_DIR/assay1.o"
+    verify_static "$BUILD_DIR/assay1"
+
+    echo "=== Stage 2: assay1 -> build/assay2 ==="
+    "$BUILD_DIR/assay1" "$bundle" "$BUILD_DIR/assay2.s" >/dev/null
+    as --64 -o "$BUILD_DIR/assay2.o" "$BUILD_DIR/assay2.s"
+    ld -o "$BUILD_DIR/assay2" "$BUILD_DIR/assay2.o"
+    verify_static "$BUILD_DIR/assay2"
+
+    echo "=== Stage 3: assay2 -> build/assay3 ==="
+    "$BUILD_DIR/assay2" "$bundle" "$BUILD_DIR/assay3.s" >/dev/null
+    as --64 -o "$BUILD_DIR/assay3.o" "$BUILD_DIR/assay3.s"
+    ld -o "$BUILD_DIR/assay3" "$BUILD_DIR/assay3.o"
+    verify_static "$BUILD_DIR/assay3"
+
+    cmp "$BUILD_DIR/assay2.s" "$BUILD_DIR/assay3.s"
+    echo "assay2.s == assay3.s"
+    cmp "$BUILD_DIR/assay2.o" "$BUILD_DIR/assay3.o"
+    echo "assay2.o == assay3.o"
+    sha256sum "$BUILD_DIR/assay2.s" "$BUILD_DIR/assay3.s" "$BUILD_DIR/assay2.o" "$BUILD_DIR/assay3.o"
+
+    cp "$BUILD_DIR/assay2" "$BIN"
+    chmod +x "$BIN"
+    echo "bootstrap ok: $BIN (fixed-point verified)"
+}
+
+save_seed() {
+    if [ ! -x "$BIN" ]; then
+        build_self_hosted
+    fi
+    verify_static "$BIN"
+    mkdir -p "$ROOT_DIR/bootstrap"
+    cp "$BIN" "$SEED_BIN"
+    chmod +x "$SEED_BIN"
+    echo "saved seed binary -> bootstrap/assay-seed"
+    sha256sum "$SEED_BIN"
 }
 
 run_one_pass() {
@@ -149,7 +248,7 @@ run_one_fail() {
 
 run_tests() {
     if [ ! -x "$BIN" ]; then
-        echo "build/assay0 not built yet — skipping tests."
+        echo "build/assay not built yet — skipping tests."
         return 0
     fi
 
@@ -190,31 +289,15 @@ run_tests() {
     echo "all tests passed"
 }
 
-bundle_compiler() {
-    local comp_dir="$ROOT_DIR/compiler"
-    local out="${1:-$BUILD_DIR/compiler_bundle.asy}"
-    if [ ! -d "$comp_dir" ]; then
-        echo "compiler/ not created yet (nothing to bundle)." >&2
-        exit 1
-    fi
-    mkdir -p "$(dirname "$out")"
-    mapfile -t srcs < <(find "$comp_dir" -type f -name '*.asy' | sort)
-    if [ "${#srcs[@]}" -eq 0 ]; then
-        echo "No .asy files found in compiler/" >&2
-        exit 1
-    fi
-    : > "$out"
-    for f in "${srcs[@]}"; do
-        echo "// --- ${f#"$ROOT_DIR/"} ---" >> "$out"
-        cat "$f" >> "$out"
-        echo "" >> "$out"
-    done
-    echo "bundled ${#srcs[@]} file(s) -> $out"
-}
-
 case "$cmd" in
     build)
-        build_stage0
+        build_self_hosted
+        ;;
+    bootstrap)
+        run_bootstrap
+        ;;
+    save-seed)
+        save_seed
         ;;
     test)
         run_tests
@@ -230,7 +313,7 @@ case "$cmd" in
         echo "cleaned build/"
         ;;
     *)
-        echo "Usage: ./build.sh [build|test|check-layout|bundle-compiler|clean]" >&2
+        echo "Usage: ./build.sh [build|bootstrap|save-seed|test|check-layout|bundle-compiler|clean]" >&2
         exit 1
         ;;
 esac

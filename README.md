@@ -2,17 +2,19 @@
 
 **Assay** is a Linux-only (`x86_64`) verification-first research programming language built with **zero dependency on C, C++, Python, Rust, Go, LLVM, or `libc`**.
 
-Its Stage-0 compiler (`build/assay0`) is written in pure Linux `x86_64` AT&T assembly (assembled and linked with GNU `as` + `ld`), talks directly to the kernel via `syscall`, and refuses to emit code until every stage passes a fail-closed pipeline:
+Assay **v0.2 is self-hosted**: its compiler (`compiler/`) is written in Assay `.asy`, compiles itself to a byte-for-byte fixed point (`assay2.s == assay3.s` and `assay2.o == assay3.o`), talks directly to Linux via `syscall`, and refuses to emit code until every stage passes a fail-closed pipeline:
 
 ```text
 CODE (.asy)
   → 1. CODE CHECKER         (lex, parse, scopes)                  → AST + ID₁
-  → 2. TYPE CHECKER         (i64, u8, bool, void, const)          → Type Table + ID₂
+  → 2. TYPE CHECKER         (i64, u8, bool, void, array, bitwise) → Type Table + ID₂
   → 3. IR LOWERING          (flat 32-byte instructions)           → IR
   → 4. MEMORY CHECKER       (alloc vs used, unused, recursion)    → Memory Report + ID₃
   → 5. FINAL VERDICT        (verify ID₁→ID₂→ID₃ + IR audit)       → APPROVED / REJECTED
   → 6. CODEGEN              (emit Linux x86_64 .s → as + ld)      → Binary
 ```
+
+The original pure-Assembly Stage-0 bootstrap compiler is preserved in `archive/stage0/` as a reproducible fallback.
 
 ## Example
 
@@ -42,19 +44,20 @@ function main(): i64 {
 
 ```bash
 chmod +x build.sh
-./build.sh check-layout   # verify max 5 files per folder
-./build.sh build          # assemble & link build/assay0 (zero libc)
-./build.sh test           # run full pass/fail test suite
-./build.sh clean          # remove build/
+./build.sh check-layout     # verify max 5 files per folder
+./build.sh build            # build self-hosted build/assay (uses bootstrap/assay-seed or archive/stage0/)
+./build.sh bootstrap        # prove 3-stage self-hosting (assay2 == assay3 byte-for-byte)
+./build.sh save-seed        # copy verified build/assay to bootstrap/assay-seed
+./build.sh test             # run full 29-test pass/fail suite with build/assay
+./build.sh clean            # remove build/
 ```
 
-Compiler usage (once Stage 8 is complete):
+## Running an Assay Program
 
 ```bash
-./build/assay0 program.asy build/program.s [--dump-ir] [--test-tamper-ir]
-as --64 -o build/program.o build/program.s
-ld -o build/program build/program.o
-./build/program
+./build/assay program.asy /tmp/program.s [--dump-ir] [--test-tamper-ir] [--no-color]
+as --64 -o /tmp/program.o /tmp/program.s && ld -o /tmp/program /tmp/program.o
+/tmp/program
 ```
 
 ## Exit Codes
@@ -69,6 +72,6 @@ ld -o build/program build/program.o
 | `5` | Rejected by `FINAL VERDICT CHECKER` (`E4xx`) |
 
 ## Documentation
-- [docs/SPEC.md](docs/SPEC.md) — Assay v0.1 language rules, grammar, error catalog, Verdict UI
-- [docs/STAGE0.md](docs/STAGE0.md) — Stage-0 Assembly internals, byte layouts, register contracts
+- [docs/SPEC.md](docs/SPEC.md) — Assay language rules, grammar, error catalog, Verdict UI
+- [docs/STAGE0.md](docs/STAGE0.md) — Archived Stage-0 Assembly internals, byte layouts, register contracts
 - [docs/STAGES.md](docs/STAGES.md) — Stage-by-stage build roadmap & progress tracker
