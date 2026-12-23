@@ -22,7 +22,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
   - Central error/warning catalog (`E1xx`–`E4xx`, `W3xx`) with optional `hint:` strings, ANSI colors (default on), Unicode box cards (1 context line + full-token `^^^` underline via `(line, col, len)`), Memory Report table, and always-printed Final Verdict Box
 - **Done when:** All 4 `.s` files assemble with `as`, link with a tiny smoke test, and render a sample diagnostic card + Verdict Box cleanly in WSL Ubuntu.
 
-### [ ] Stage 3 — Code Checker (`stage0/frontend/code_checker.s`)
+### [x] Stage 3 — Code Checker (`stage0/frontend/code_checker.s`)
 - **Files:** `stage0/frontend/code_checker.s`
 - **Goal:**
   - Lexer (`//` comments, identifiers, numbers, `true`/`false`, keywords, operators, punctuation, spans)

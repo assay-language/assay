@@ -194,7 +194,30 @@ All internal routines follow the **System V AMD64 ABI** so they stay uniform and
 
 ---
 
-## 6. IR Opcode Enum (`IROp.op`)
+## 6. Enum Constants (`TOK_*`, `NODE_*`, `OP_*`)
+
+### Token Kinds (`Token.kind`)
+```asm
+.equ TOK_EOF,      0
+.equ TOK_IDENT,    1
+.equ TOK_INT,      2
+.equ TOK_FUNCTION, 10   # var=11, const=12, return=13, if=14, else=15, while=16
+                        # break=17, continue=18, write=19, true=20, false=21
+                        # i64=22, u8=23, bool=24, void=25
+.equ TOK_LPAREN,   40   # )=41, {=42, }=43, :=44, ;=45, ,=46, ==47(assign)
+                        # +=48, -=49, *=50, /=51, %=52, ===53, !=54
+                        # <=55(<), <=56, >=57(>), >=58, &&=59, ||=60, !=61
+```
+
+### AST Node Kinds (`ASTNode.kind`)
+```asm
+.equ NODE_PROGRAM,   1   # FUNC=2, PARAM=3, BLOCK=4, VAR_DECL=5, ASSIGN=6
+.equ NODE_IF,        7   # WHILE=8, BREAK=9, CONTINUE=10, RETURN=11, WRITE=12
+.equ NODE_CALL_STMT, 13
+.equ NODE_INT,       20  # BOOL=21, IDENT=22, UNARY=23, BINARY=24, CALL=25
+```
+
+### IR Opcode Enum (`IROp.op`)
 
 ```asm
 .equ OP_FUNC_BEGIN, 1
