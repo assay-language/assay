@@ -33,7 +33,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
   - Multi-error collection (where recovery allows), emits `AST` + `ID₁`, exit code `2` on reject
 - **Done when:** Valid `.asy` programs produce `AST` + `ID₁`, and all syntax/scope violations emit `E1xx` cards and exit `2`.
 
-### [ ] Stage 4 — Type Checker (`stage0/checkers/type_checker.s`)
+### [x] Stage 4 — Type Checker (`stage0/checkers/type_checker.s`)
 - **Files:** `stage0/checkers/type_checker.s`
 - **Goal:**
   - Strict exact types: `i64` (8 B), `u8` (1 B, literal range `0..255`), `bool` (1 B), `void` (0 B, return only)
