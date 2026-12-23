@@ -41,7 +41,7 @@
 - **Files:** `stage0/` pipeline stages + `tests/`
 - **Task:** Add `arg_count()`, `arg_len(i)`, and `arg_byte(i, j)` using Linux initial stack `argc`/`argv` (zero `libc`); add test.
 
-### [ ] Stage 9 — User-Callable Linux File I/O Built-ins
+### [x] Stage 9 — User-Callable Linux File I/O Built-ins
 - **Files:** `stage0/` pipeline stages + `stage0/checkers/verdict_checker.s` + `tests/`
 - **Task:** Add `file_open_read`, `file_open_write`, `file_read`, `file_write`, `file_close` + update Verdict syscall allowlist (`read`, `write`, `open`, `close`, `exit`); add test.
 

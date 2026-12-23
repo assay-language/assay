@@ -1241,14 +1241,16 @@ tc_check_expr:
     jmp .Ltce_call_argc
 
 .Ltce_builtin:
-    # -100: arg_count() -> 0 args; -101: arg_len(i64) -> 1; -102: arg_byte(i64,i64) -> 2
+    # -100: arg_count() -> 0; -101/-103/-104/-105/-107 -> 1; -102/-106 -> 2
     movl $0, %eax
     cmpl $-100, %edi
     je .Ltce_bi_exp
-    movl $1, %eax
-    cmpl $-101, %edi
-    je .Ltce_bi_exp
     movl $2, %eax
+    cmpl $-102, %edi
+    je .Ltce_bi_exp
+    cmpl $-106, %edi
+    je .Ltce_bi_exp
+    movl $1, %eax
 .Ltce_bi_exp:
     movl %eax, 0(%rsp)           # expected argc
     movq AN_EXTRA(%r12), %rcx    # actual argc

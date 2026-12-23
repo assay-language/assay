@@ -85,6 +85,11 @@
 .equ OP_ARG_COUNT,    36
 .equ OP_ARG_LEN,      37
 .equ OP_ARG_BYTE,     38
+.equ OP_FILE_OPEN_R,  39
+.equ OP_FILE_OPEN_W,  40
+.equ OP_FILE_READ,    41
+.equ OP_FILE_WRITE,   42
+.equ OP_FILE_CLOSE,   43
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -249,7 +254,7 @@ verdict_checker_run:
     # Opcode allowlist (E406)
     cmpl $OP_FUNC_BEGIN, %eax
     jb .Lvc_bad_op
-    cmpl $OP_ARG_BYTE, %eax
+    cmpl $OP_FILE_CLOSE, %eax
     ja .Lvc_bad_op
 
     # Jump target checks (E402)
@@ -275,7 +280,12 @@ verdict_checker_run:
     cmpl $OP_SARR_STORE, %eax; je .Lvc_chk_sarr_st
     cmpl $OP_ARG_COUNT,  %eax; je .Lvc_chk_arg0
     cmpl $OP_ARG_LEN,    %eax; je .Lvc_chk_arg1
+    cmpl $OP_FILE_OPEN_R,%eax; je .Lvc_chk_arg1
+    cmpl $OP_FILE_OPEN_W,%eax; je .Lvc_chk_arg1
+    cmpl $OP_FILE_READ,  %eax; je .Lvc_chk_arg1
+    cmpl $OP_FILE_CLOSE, %eax; je .Lvc_chk_arg1
     cmpl $OP_ARG_BYTE,   %eax; je .Lvc_chk_arg2
+    cmpl $OP_FILE_WRITE, %eax; je .Lvc_chk_arg2
     cmpl $OP_ADD, %eax
     jb .Lvc_op_next
     cmpl $OP_MOD, %eax

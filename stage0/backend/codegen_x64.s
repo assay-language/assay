@@ -74,6 +74,11 @@
 .equ OP_ARG_COUNT,    36
 .equ OP_ARG_LEN,      37
 .equ OP_ARG_BYTE,     38
+.equ OP_FILE_OPEN_R,  39
+.equ OP_FILE_OPEN_W,  40
+.equ OP_FILE_READ,    41
+.equ OP_FILE_WRITE,   42
+.equ OP_FILE_CLOSE,   43
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -205,6 +210,9 @@ codegen_x64_run:
     leaq cg_rt_argv(%rip), %rdi
     call asm_emit_cstr
     testl %eax, %eax; jnz .Lcg_ovf
+    leaq cg_rt_file(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcg_ovf
     call cg_emit_static_arrays
     testl %eax, %eax; jnz .Lcg_ovf
     leaq cg_gnu_stack(%rip), %rdi
@@ -280,6 +288,11 @@ cg_emit_op:
     cmpl $OP_ARG_COUNT,  %eax; je .Lco_arg_cnt
     cmpl $OP_ARG_LEN,    %eax; je .Lco_arg_len
     cmpl $OP_ARG_BYTE,   %eax; je .Lco_arg_byte
+    cmpl $OP_FILE_OPEN_R,%eax; je .Lco_file_or
+    cmpl $OP_FILE_OPEN_W,%eax; je .Lco_file_ow
+    cmpl $OP_FILE_READ,  %eax; je .Lco_file_rd
+    cmpl $OP_FILE_WRITE, %eax; je .Lco_file_wr
+    cmpl $OP_FILE_CLOSE, %eax; je .Lco_file_cl
     cmpl $OP_EQ, %eax
     jb .Lco_ok
     cmpl $OP_GE, %eax
@@ -540,6 +553,37 @@ cg_emit_op:
     movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
     movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
     leaq cg_call_argbyte(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_file_or:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    leaq cg_call_for(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_file_ow:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    leaq cg_call_fow(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_file_rd:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    leaq cg_call_frd(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_file_wr:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
+    leaq cg_call_fwr(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_file_cl:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    leaq cg_call_fcl(%rip), %rdi; call asm_emit_cstr
     movl IR_DST(%rbx), %edi; call cg_emit_store_rax
 
 .Lco_ok:
@@ -899,6 +943,73 @@ cg_rt_argv:
 cg_ld_argc:     .asciz "    movq rt_argc(%rip), %rax\n"
 cg_call_arglen: .asciz "    movq %rax, %rdi\n    call rt_arg_len\n"
 cg_call_argbyte:.asciz "    movq %rax, %rdi\n    movq %rcx, %rsi\n    call rt_arg_byte\n"
+
+cg_rt_file:
+    .ascii ".section .text\n"
+    .ascii "rt_file_open_read:\n"
+    .ascii "    testq %rdi, %rdi\n"
+    .ascii "    js .Lrt_for_err\n"
+    .ascii "    cmpq rt_argc(%rip), %rdi\n"
+    .ascii "    jge .Lrt_for_err\n"
+    .ascii "    movq rt_argv(%rip), %rax\n"
+    .ascii "    movq (%rax, %rdi, 8), %rdi\n"
+    .ascii "    xorl %esi, %esi\n"
+    .ascii "    xorl %edx, %edx\n"
+    .ascii "    movl $2, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    ret\n"
+    .ascii ".Lrt_for_err:\n"
+    .ascii "    movq $-1, %rax\n"
+    .ascii "    ret\n\n"
+    .ascii "rt_file_open_write:\n"
+    .ascii "    testq %rdi, %rdi\n"
+    .ascii "    js .Lrt_fow_err\n"
+    .ascii "    cmpq rt_argc(%rip), %rdi\n"
+    .ascii "    jge .Lrt_fow_err\n"
+    .ascii "    movq rt_argv(%rip), %rax\n"
+    .ascii "    movq (%rax, %rdi, 8), %rdi\n"
+    .ascii "    movl $577, %esi\n"
+    .ascii "    movl $420, %edx\n"
+    .ascii "    movl $2, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    ret\n"
+    .ascii ".Lrt_fow_err:\n"
+    .ascii "    movq $-1, %rax\n"
+    .ascii "    ret\n\n"
+    .ascii "rt_file_read:\n"
+    .ascii "    subq $8, %rsp\n"
+    .ascii "    movq %rsp, %rsi\n"
+    .ascii "    movl $1, %edx\n"
+    .ascii "    xorl %eax, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    cmpq $1, %rax\n"
+    .ascii "    jne .Lrt_fr_eof\n"
+    .ascii "    movzbq (%rsp), %rax\n"
+    .ascii "    addq $8, %rsp\n"
+    .ascii "    ret\n"
+    .ascii ".Lrt_fr_eof:\n"
+    .ascii "    movq $-1, %rax\n"
+    .ascii "    addq $8, %rsp\n"
+    .ascii "    ret\n\n"
+    .ascii "rt_file_write:\n"
+    .ascii "    subq $8, %rsp\n"
+    .ascii "    movb %sil, (%rsp)\n"
+    .ascii "    movq %rsp, %rsi\n"
+    .ascii "    movl $1, %edx\n"
+    .ascii "    movl $1, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    addq $8, %rsp\n"
+    .ascii "    ret\n\n"
+    .ascii "rt_file_close:\n"
+    .ascii "    movl $3, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    ret\n\n"
+
+cg_call_for: .asciz "    movq %rax, %rdi\n    call rt_file_open_read\n"
+cg_call_fow: .asciz "    movq %rax, %rdi\n    call rt_file_open_write\n"
+cg_call_frd: .asciz "    movq %rax, %rdi\n    call rt_file_read\n"
+cg_call_fwr: .asciz "    movq %rax, %rdi\n    movq %rcx, %rsi\n    call rt_file_write\n"
+cg_call_fcl: .asciz "    movq %rax, %rdi\n    call rt_file_close\n"
 cg_bss_hdr:   .asciz ".section .bss\n"
 cg_align8:    .asciz ".align 8\n"
 cg_sarr_lbl:  .asciz "asy_sarr_"

@@ -2775,7 +2775,7 @@ cc_find_builtin:
     movl $9, %edx
     call mem_eq
     testl %eax, %eax
-    jz .Lfb_none
+    jz .Lfb_chk_fr
     movl $-100, %eax
     jmp .Lfb_ret
 .Lfb_chk_len:
@@ -2793,7 +2793,7 @@ cc_find_builtin:
     jmp .Lfb_ret
 .Lfb_chk_byte:
     cmpl $8, %r13d
-    jne .Lfb_none
+    jne .Lfb_chk_for
     leaq source_buf(%rip), %rdi
     movl %r12d, %eax
     addq %rax, %rdi
@@ -2804,6 +2804,69 @@ cc_find_builtin:
     jz .Lfb_none
     movl $-102, %eax
     jmp .Lfb_ret
+.Lfb_chk_for:
+    cmpl $14, %r13d
+    jne .Lfb_chk_fow
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_file_open_r(%rip), %rsi
+    movl $14, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-103, %eax
+    jmp .Lfb_ret
+.Lfb_chk_fow:
+    cmpl $15, %r13d
+    jne .Lfb_chk_fr
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_file_open_w(%rip), %rsi
+    movl $15, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-104, %eax
+    jmp .Lfb_ret
+.Lfb_chk_fr:
+    cmpl $9, %r13d
+    jne .Lfb_chk_fw_fc
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_file_read(%rip), %rsi
+    movl $9, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-105, %eax
+    jmp .Lfb_ret
+.Lfb_chk_fw_fc:
+    cmpl $10, %r13d
+    jne .Lfb_none
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_file_write(%rip), %rsi
+    movl $10, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_chk_fc
+    movl $-106, %eax
+    jmp .Lfb_ret
+.Lfb_chk_fc:
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_file_close(%rip), %rsi
+    movl $10, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-107, %eax
+    jmp .Lfb_ret
 .Lfb_none:
     xorl %eax, %eax
 .Lfb_ret:
@@ -2813,9 +2876,14 @@ cc_find_builtin:
     ret
 
 .section .rodata
-bi_arg_count: .asciz "arg_count"
-bi_arg_len:   .asciz "arg_len"
-bi_arg_byte:  .asciz "arg_byte"
+bi_arg_count:  .asciz "arg_count"
+bi_arg_len:    .asciz "arg_len"
+bi_arg_byte:   .asciz "arg_byte"
+bi_file_open_r:.asciz "file_open_read"
+bi_file_open_w:.asciz "file_open_write"
+bi_file_read:  .asciz "file_read"
+bi_file_write: .asciz "file_write"
+bi_file_close: .asciz "file_close"
 .section .text
 
 # cc_sym_find_sarr(edi=name_off, esi=name_len) -> eax = sym_idx or -1

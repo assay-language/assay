@@ -101,6 +101,11 @@
 .equ OP_ARG_COUNT,    36
 .equ OP_ARG_LEN,      37
 .equ OP_ARG_BYTE,     38
+.equ OP_FILE_OPEN_R,  39
+.equ OP_FILE_OPEN_W,  40
+.equ OP_FILE_READ,    41
+.equ OP_FILE_WRITE,   42
+.equ OP_FILE_CLOSE,   43
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -205,7 +210,12 @@ memory_checker_run:
     cmpl $OP_SARR_STORE, %eax; je .Lmc_ir_sarr_st
     cmpl $OP_ARG_COUNT,  %eax; je .Lmc_ir_arg0
     cmpl $OP_ARG_LEN,    %eax; je .Lmc_ir_arg1
+    cmpl $OP_FILE_OPEN_R,%eax; je .Lmc_ir_arg1
+    cmpl $OP_FILE_OPEN_W,%eax; je .Lmc_ir_arg1
+    cmpl $OP_FILE_READ,  %eax; je .Lmc_ir_arg1
+    cmpl $OP_FILE_CLOSE, %eax; je .Lmc_ir_arg1
     cmpl $OP_ARG_BYTE,   %eax; je .Lmc_ir_arg2
+    cmpl $OP_FILE_WRITE, %eax; je .Lmc_ir_arg2
     # Comparisons (OP_EQ..OP_GE): validate dst, src1, src2 and clear dst const
     cmpl $OP_EQ, %eax
     jb .Lmc_ir_next
