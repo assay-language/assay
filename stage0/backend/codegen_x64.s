@@ -16,6 +16,11 @@
 .equ TYPE_BOOL,       3
 .equ FUNC_SIZE,       64
 .equ IR_SIZE,         32
+.equ SYM_SIZE,        64
+.equ SY_KIND,         0
+.equ SY_SLOT,         16
+.equ SY_ARRLEN,       48
+.equ SYM_STATIC_ARRAY,6
 
 .equ FN_PARAM_CNT,    8
 .equ FN_FRAME_BYTES,  16
@@ -61,6 +66,11 @@
 .equ OP_BNOT,         28
 .equ OP_SHL,          29
 .equ OP_SHR,          30
+.equ OP_ARR_INIT,     31
+.equ OP_ARR_LOAD,     32
+.equ OP_ARR_STORE,    33
+.equ OP_SARR_LOAD,    34
+.equ OP_SARR_STORE,   35
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -186,6 +196,14 @@ codegen_x64_run:
     leaq cg_rt_write(%rip), %rdi
     call asm_emit_cstr
     testl %eax, %eax; jnz .Lcg_ovf
+    leaq cg_rt_oob(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcg_ovf
+    call cg_emit_static_arrays
+    testl %eax, %eax; jnz .Lcg_ovf
+    leaq cg_gnu_stack(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcg_ovf
     xorl %eax, %eax
     jmp .Lcg_ret
 
@@ -248,6 +266,11 @@ cg_emit_op:
     cmpl $OP_CALL,       %eax; je .Lco_call
     cmpl $OP_RET,        %eax; je .Lco_ret
     cmpl $OP_WRITE,      %eax; je .Lco_write
+    cmpl $OP_ARR_INIT,   %eax; je .Lco_arr_st
+    cmpl $OP_ARR_STORE,  %eax; je .Lco_arr_st
+    cmpl $OP_ARR_LOAD,   %eax; je .Lco_arr_ld
+    cmpl $OP_SARR_STORE, %eax; je .Lco_sarr_st
+    cmpl $OP_SARR_LOAD,  %eax; je .Lco_sarr_ld
     cmpl $OP_EQ, %eax
     jb .Lco_ok
     cmpl $OP_GE, %eax
@@ -445,6 +468,52 @@ cg_emit_op:
     leaq cg_mov(%rip), %rdi; call asm_emit_cstr
     movl IR_SRC1(%rbx), %edi; call cg_emit_slot
     leaq cg_to_rdi_call(%rip), %rdi; call asm_emit_cstr
+    jmp .Lco_ok
+
+.Lco_arr_st:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rcx
+    movq IR_IMM(%rbx), %rdi;  call cg_emit_bounds_check
+    leaq cg_lea_rbp(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi;  call cg_emit_slot
+    leaq cg_to_rsi(%rip), %rdi; call asm_emit_cstr
+    leaq cg_neg_rcx(%rip), %rdi; call asm_emit_cstr
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rax
+    call cg_maybe_mask_u8
+    leaq cg_st_idx(%rip), %rdi; call asm_emit_cstr
+    jmp .Lco_ok
+
+.Lco_arr_ld:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rcx
+    movq IR_IMM(%rbx), %rdi;  call cg_emit_bounds_check
+    leaq cg_lea_rbp(%rip), %rdi; call asm_emit_cstr
+    movl IR_SRC2(%rbx), %edi; call cg_emit_slot
+    leaq cg_to_rsi(%rip), %rdi; call asm_emit_cstr
+    leaq cg_neg_rcx(%rip), %rdi; call asm_emit_cstr
+    leaq cg_ld_idx(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
+    movl IR_DST(%rbx), %edi;  call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_sarr_st:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rcx
+    movq IR_IMM(%rbx), %rdi;  call cg_emit_bounds_check
+    leaq cg_lea_sarr(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi;  call asm_emit_i64
+    leaq cg_rip_rsi(%rip), %rdi; call asm_emit_cstr
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rax
+    call cg_maybe_mask_u8
+    leaq cg_st_idx(%rip), %rdi; call asm_emit_cstr
+    jmp .Lco_ok
+
+.Lco_sarr_ld:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rcx
+    movq IR_IMM(%rbx), %rdi;  call cg_emit_bounds_check
+    leaq cg_lea_sarr(%rip), %rdi; call asm_emit_cstr
+    movl IR_SRC2(%rbx), %edi; call asm_emit_i64
+    leaq cg_rip_rsi(%rip), %rdi; call asm_emit_cstr
+    leaq cg_ld_idx(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
+    movl IR_DST(%rbx), %edi;  call cg_emit_store_rax
 
 .Lco_ok:
     # Return last asm_emit overflow flag? Simple check against OUT_ASM_CAP:
@@ -540,6 +609,81 @@ cg_arg_reg:
 .Lar_2: leaq reg_rdx(%rip), %rax; ret
 .Lar_3: leaq reg_rcx(%rip), %rax; ret
 .Lar_4: leaq reg_r8(%rip),  %rax; ret
+
+# cg_emit_bounds_check(rdi = arrlen) -> emits unsigned bounds check against %rcx
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+cg_emit_bounds_check:
+    pushq %rdi
+    leaq cg_movabs(%rip), %rdi
+    call asm_emit_cstr
+    popq %rdi
+    call asm_emit_i64
+    leaq cg_to_rax(%rip), %rdi
+    call asm_emit_cstr
+    leaq cg_oob_cmp(%rip), %rdi
+    jmp asm_emit_cstr
+
+# cg_emit_static_arrays() -> eax = 0 (ok), 1 (overflow); emits .bss static array symbols
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+cg_emit_static_arrays:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    subq $8, %rsp
+
+    xorl %ebx, %ebx
+    movl sym_count(%rip), %r12d
+    xorl %r14d, %r14d            # emitted .section .bss header?
+.Lcsa_loop:
+    cmpl %r12d, %ebx
+    jae .Lcsa_ok
+    imull $SYM_SIZE, %ebx, %eax
+    leaq sym_buf(%rip), %r13
+    addq %rax, %r13
+    cmpl $SYM_STATIC_ARRAY, SY_KIND(%r13)
+    jne .Lcsa_next
+    testl %r14d, %r14d
+    jnz .Lcsa_emit
+    leaq cg_bss_hdr(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcsa_ovf
+    movl $1, %r14d
+.Lcsa_emit:
+    leaq cg_align8(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcsa_ovf
+    leaq cg_sarr_lbl(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcsa_ovf
+    movl SY_SLOT(%r13), %edi
+    call asm_emit_i64
+    testl %eax, %eax; jnz .Lcsa_ovf
+    leaq cg_space_sfx(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcsa_ovf
+    movl SY_ARRLEN(%r13), %edi
+    imull $8, %edi, %edi
+    call asm_emit_i64
+    testl %eax, %eax; jnz .Lcsa_ovf
+    leaq cg_nl(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcsa_ovf
+.Lcsa_next:
+    incl %ebx
+    jmp .Lcsa_loop
+.Lcsa_ok:
+    xorl %eax, %eax
+    jmp .Lcsa_ret
+.Lcsa_ovf:
+    movl $1, %eax
+.Lcsa_ret:
+    addq $8, %rsp
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
 
 # ---------------------------------------------------------------------------
 # State & emitted assembly fragments
@@ -657,7 +801,35 @@ cg_rt_write:
     .ascii "    movl $1, %eax\n"
     .ascii "    syscall\n"
     .ascii "    addq $40, %rsp\n"
-    .ascii "    ret\n\n"
-    .asciz ".section .note.GNU-stack,\"\",@progbits\n"
+    .asciz "    ret\n\n"
+
+# Runtime bounds-check abort helper (writes message to stderr and exits 134)
+cg_rt_oob:
+    .ascii "rt_oob_abort:\n"
+    .ascii "    movl $2, %edi\n"
+    .ascii "    leaq rt_oob_msg(%rip), %rsi\n"
+    .ascii "    movl $33, %edx\n"
+    .ascii "    movl $1, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    movl $134, %edi\n"
+    .ascii "    movl $60, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    hlt\n\n"
+    .ascii ".section .rodata\n"
+    .asciz "rt_oob_msg: .ascii \"assay: array index out of bounds\\n\"\n\n"
+
+cg_bss_hdr:   .asciz ".section .bss\n"
+cg_align8:    .asciz ".align 8\n"
+cg_sarr_lbl:  .asciz "asy_sarr_"
+cg_space_sfx: .asciz ": .space "
+cg_lea_rbp:   .asciz "    leaq "
+cg_to_rsi:    .asciz ", %rsi\n"
+cg_lea_sarr:  .asciz "    leaq asy_sarr_"
+cg_rip_rsi:   .asciz "(%rip), %rsi\n"
+cg_neg_rcx:   .asciz "    negq %rcx\n"
+cg_oob_cmp:   .asciz "    cmpq %rax, %rcx\n    jae rt_oob_abort\n"
+cg_st_idx:    .asciz "    movq %rax, (%rsi, %rcx, 8)\n"
+cg_ld_idx:    .asciz "    movq (%rsi, %rcx, 8), %rax\n"
+cg_gnu_stack: .asciz "\n.section .note.GNU-stack,\"\",@progbits\n"
 
 .section .note.GNU-stack,"",@progbits

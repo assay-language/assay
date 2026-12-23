@@ -33,7 +33,7 @@
 - **Files:** `stage0/checkers/memory_checker.s`, `stage0/checkers/verdict_checker.s`
 - **Task:** Account array bytes (`Alloc`/`Used`/`Pad`), reject constant out-of-bounds indices, and audit array IR ops in Final Verdict.
 
-### [ ] Stage 7 — Array Codegen & Tests
+### [x] Stage 7 — Array Codegen & Tests
 - **Files:** `stage0/backend/codegen_x64.s`, `tests/`
 - **Task:** Emit `.bss` static arrays, local array slots, element indexing, and runtime bounds-check aborts; add pass/fail tests.
 
