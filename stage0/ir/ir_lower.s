@@ -94,6 +94,12 @@
 .equ TOK_AND,         59
 .equ TOK_OR,          60
 .equ TOK_NOT,         61
+.equ TOK_BIT_AND,     64
+.equ TOK_BIT_OR,      65
+.equ TOK_BIT_XOR,     66
+.equ TOK_BIT_NOT,     67
+.equ TOK_SHL,         68
+.equ TOK_SHR,         69
 
 # Symbol offsets (64 B)
 .equ SY_KIND,         0
@@ -155,6 +161,12 @@
 .equ OP_CALL,         22
 .equ OP_RET,          23
 .equ OP_WRITE,        24
+.equ OP_BAND,         25
+.equ OP_BOR,          26
+.equ OP_BXOR,         27
+.equ OP_BNOT,         28
+.equ OP_SHL,          29
+.equ OP_SHR,          30
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -842,8 +854,15 @@ il_lower_expr:
     movl %eax, %r14d
     movl $OP_NEG, %edi
     cmpl $TOK_NOT, AN_FLAGS(%r12)
-    jne .Lle_un_emit
+    je .Lle_un_not
+    cmpl $TOK_BIT_NOT, AN_FLAGS(%r12)
+    je .Lle_un_bnot
+    jmp .Lle_un_emit
+.Lle_un_not:
     movl $OP_NOT, %edi
+    jmp .Lle_un_emit
+.Lle_un_bnot:
+    movl $OP_BNOT, %edi
 .Lle_un_emit:
     movl %ebp, %esi
     movl %r14d, %edx
@@ -892,6 +911,16 @@ il_lower_expr:
     movl $OP_GT, %edi
     cmpl $TOK_GT,      %r15d; je .Lle_bin_go
     movl $OP_GE, %edi
+    cmpl $TOK_GE,      %r15d; je .Lle_bin_go
+    movl $OP_BAND, %edi
+    cmpl $TOK_BIT_AND, %r15d; je .Lle_bin_go
+    movl $OP_BOR, %edi
+    cmpl $TOK_BIT_OR,  %r15d; je .Lle_bin_go
+    movl $OP_BXOR, %edi
+    cmpl $TOK_BIT_XOR, %r15d; je .Lle_bin_go
+    movl $OP_SHL, %edi
+    cmpl $TOK_SHL,     %r15d; je .Lle_bin_go
+    movl $OP_SHR, %edi
 .Lle_bin_go:
     movl %ebp, %esi
     movl 0(%rsp), %edx
@@ -1194,6 +1223,7 @@ ir_dump:
     cmpl $OP_COPY, %eax;       je .Lid_un
     cmpl $OP_NEG, %eax;        je .Lid_un
     cmpl $OP_NOT, %eax;        je .Lid_un
+    cmpl $OP_BNOT, %eax;       je .Lid_un
     # Binary: tDST = tSRC1, tSRC2
     movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
     movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
@@ -1269,7 +1299,7 @@ ir_dump:
 
 .Lid_op_name:
     cmpl $1,  %edi; jl .Lon_bad
-    cmpl $24, %edi; ja .Lon_bad
+    cmpl $30, %edi; ja .Lon_bad
     decl %edi
     leaq op_names(%rip), %rax
     movq (%rax, %rdi, 8), %rax
@@ -1331,6 +1361,12 @@ on_21: .asciz "ARG       "
 on_22: .asciz "CALL      "
 on_23: .asciz "RET       "
 on_24: .asciz "WRITE     "
+on_25: .asciz "BAND      "
+on_26: .asciz "BOR       "
+on_27: .asciz "BXOR      "
+on_28: .asciz "BNOT      "
+on_29: .asciz "SHL       "
+on_30: .asciz "SHR       "
 on_bad:.asciz "INVALID   "
 
 .align 8
@@ -1338,5 +1374,6 @@ op_names:
     .quad on_01, on_02, on_03, on_04, on_05, on_06, on_07, on_08
     .quad on_09, on_10, on_11, on_12, on_13, on_14, on_15, on_16
     .quad on_17, on_18, on_19, on_20, on_21, on_22, on_23, on_24
+    .quad on_25, on_26, on_27, on_28, on_29, on_30
 
 .section .note.GNU-stack,"",@progbits

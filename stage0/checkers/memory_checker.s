@@ -84,6 +84,12 @@
 .equ OP_CALL,         22
 .equ OP_RET,          23
 .equ OP_WRITE,        24
+.equ OP_BAND,         25
+.equ OP_BOR,          26
+.equ OP_BXOR,         27
+.equ OP_BNOT,         28
+.equ OP_SHL,          29
+.equ OP_SHR,          30
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -165,9 +171,15 @@ memory_checker_run:
     cmpl $OP_CONST,      %eax; je .Lmc_ir_const
     cmpl $OP_COPY,       %eax; je .Lmc_ir_copy
     cmpl $OP_NEG,        %eax; je .Lmc_ir_neg
+    cmpl $OP_BNOT,       %eax; je .Lmc_ir_bnot
     cmpl $OP_ADD,        %eax; je .Lmc_ir_bin
     cmpl $OP_SUB,        %eax; je .Lmc_ir_bin
     cmpl $OP_MUL,        %eax; je .Lmc_ir_bin
+    cmpl $OP_BAND,       %eax; je .Lmc_ir_bin
+    cmpl $OP_BOR,        %eax; je .Lmc_ir_bin
+    cmpl $OP_BXOR,       %eax; je .Lmc_ir_bin
+    cmpl $OP_SHL,        %eax; je .Lmc_ir_bin
+    cmpl $OP_SHR,        %eax; je .Lmc_ir_bin
     cmpl $OP_DIV,        %eax; je .Lmc_ir_divmod
     cmpl $OP_MOD,        %eax; je .Lmc_ir_divmod
     cmpl $OP_CALL,       %eax; je .Lmc_ir_call
@@ -244,6 +256,29 @@ memory_checker_run:
     call mc_slot_clear_const
     jmp .Lmc_ir_next
 
+.Lmc_ir_bnot:
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi
+    call mc_slot_get_const
+    movq 8(%rsp), %rcx
+    movl IR_DST(%rcx), %edi
+    testl %eax, %eax
+    jz .Lmc_bnot_clr
+    notq %rdx
+    cmpl $TYPE_U8, IR_TYPE(%rcx)
+    jne .Lmc_bnot_set
+    andq $0xff, %rdx
+.Lmc_bnot_set:
+    movq %rdx, %rsi
+    call mc_slot_set_const
+    jmp .Lmc_ir_next
+.Lmc_bnot_clr:
+    call mc_slot_clear_const
+    jmp .Lmc_ir_next
+
 .Lmc_ir_not:
     movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
     movq 8(%rsp), %rcx
@@ -273,13 +308,27 @@ memory_checker_run:
     movq 16(%rsp), %rax          # lhs
     movq 8(%rsp), %rcx
     movl IR_OP(%rcx), %esi
-    cmpl $OP_ADD, %esi; je .Lmc_fadd
-    cmpl $OP_SUB, %esi; je .Lmc_fsub
+    cmpl $OP_ADD,  %esi; je .Lmc_fadd
+    cmpl $OP_SUB,  %esi; je .Lmc_fsub
+    cmpl $OP_BAND, %esi; je .Lmc_fband
+    cmpl $OP_BOR,  %esi; je .Lmc_fbor
+    cmpl $OP_BXOR, %esi; je .Lmc_fbxor
+    cmpl $OP_SHL,  %esi; je .Lmc_fshl
+    cmpl $OP_SHR,  %esi; je .Lmc_fshr
     imulq %rdx, %rax
     jmp .Lmc_bin_set
-.Lmc_fadd: addq %rdx, %rax; jmp .Lmc_bin_set
-.Lmc_fsub: subq %rdx, %rax
+.Lmc_fadd:  addq %rdx, %rax; jmp .Lmc_bin_set
+.Lmc_fsub:  subq %rdx, %rax; jmp .Lmc_bin_set
+.Lmc_fband: andq %rdx, %rax; jmp .Lmc_bin_set
+.Lmc_fbor:  orq  %rdx, %rax; jmp .Lmc_bin_set
+.Lmc_fbxor: xorq %rdx, %rax; jmp .Lmc_bin_set
+.Lmc_fshl:  movq %rcx, %rsi; movq %rdx, %rcx; shlq %cl, %rax; movq %rsi, %rcx; jmp .Lmc_bin_set
+.Lmc_fshr:  movq %rcx, %rsi; movq %rdx, %rcx; shrq %cl, %rax; movq %rsi, %rcx
 .Lmc_bin_set:
+    cmpl $TYPE_U8, IR_TYPE(%rcx)
+    jne .Lmc_bin_store
+    andq $0xff, %rax
+.Lmc_bin_store:
     movl IR_DST(%rcx), %edi
     movq %rax, %rsi
     call mc_slot_set_const

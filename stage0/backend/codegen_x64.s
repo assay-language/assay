@@ -55,6 +55,12 @@
 .equ OP_CALL,         22
 .equ OP_RET,          23
 .equ OP_WRITE,        24
+.equ OP_BAND,         25
+.equ OP_BOR,          26
+.equ OP_BXOR,         27
+.equ OP_BNOT,         28
+.equ OP_SHL,          29
+.equ OP_SHR,          30
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -230,6 +236,12 @@ cg_emit_op:
     cmpl $OP_MOD,        %eax; je .Lco_mod
     cmpl $OP_NEG,        %eax; je .Lco_neg
     cmpl $OP_NOT,        %eax; je .Lco_not
+    cmpl $OP_BAND,       %eax; je .Lco_band
+    cmpl $OP_BOR,        %eax; je .Lco_bor
+    cmpl $OP_BXOR,       %eax; je .Lco_bxor
+    cmpl $OP_BNOT,       %eax; je .Lco_bnot
+    cmpl $OP_SHL,        %eax; je .Lco_shl
+    cmpl $OP_SHR,        %eax; je .Lco_shr
     cmpl $OP_JMP,        %eax; je .Lco_jmp
     cmpl $OP_JZ,         %eax; je .Lco_jz
     cmpl $OP_ARG,        %eax; je .Lco_arg
@@ -317,6 +329,53 @@ cg_emit_op:
 .Lco_not:
     movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
     leaq cg_not_inst(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_band:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
+    leaq cg_band_inst(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_bor:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
+    leaq cg_bor_inst(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_bxor:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
+    leaq cg_bxor_inst(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_bnot:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    leaq cg_bnot_inst(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_shl:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
+    leaq cg_shl_inst(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_shr:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
+    leaq cg_shr_inst(%rip), %rdi; call asm_emit_cstr
+    call cg_maybe_mask_u8
     movl IR_DST(%rbx), %edi; call cg_emit_store_rax
     jmp .Lco_ok
 
@@ -524,6 +583,12 @@ cg_div_inst:  .asciz "    cqto\n    idivq %rcx\n"
 cg_mod_inst:  .asciz "    cqto\n    idivq %rcx\n    movq %rdx, %rax\n"
 cg_neg_inst:  .asciz "    negq %rax\n"
 cg_not_inst:  .asciz "    xorq $1, %rax\n"
+cg_band_inst: .asciz "    andq %rcx, %rax\n"
+cg_bor_inst:  .asciz "    orq %rcx, %rax\n"
+cg_bxor_inst: .asciz "    xorq %rcx, %rax\n"
+cg_bnot_inst: .asciz "    notq %rax\n"
+cg_shl_inst:  .asciz "    shlq %cl, %rax\n"
+cg_shr_inst:  .asciz "    shrq %cl, %rax\n"
 cg_mask_u8:   .asciz "    andq $0xff, %rax\n"
 cg_cmp_pre:   .asciz "    cmpq %rcx, %rax\n"
 cg_sete:      .asciz "    sete %al\n"

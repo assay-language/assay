@@ -71,6 +71,12 @@
 .equ OP_CALL,         22
 .equ OP_RET,          23
 .equ OP_WRITE,        24
+.equ OP_BAND,         25
+.equ OP_BOR,          26
+.equ OP_BXOR,         27
+.equ OP_BNOT,         28
+.equ OP_SHL,          29
+.equ OP_SHR,          30
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -235,7 +241,7 @@ verdict_checker_run:
     # Opcode allowlist (E406)
     cmpl $OP_FUNC_BEGIN, %eax
     jb .Lvc_bad_op
-    cmpl $OP_WRITE, %eax
+    cmpl $OP_SHR, %eax
     ja .Lvc_bad_op
 
     # Jump target checks (E402)
@@ -248,6 +254,7 @@ verdict_checker_run:
     cmpl $OP_CONST, %eax;  je .Lvc_chk_dst
     cmpl $OP_COPY, %eax;   je .Lvc_chk_un
     cmpl $OP_NEG, %eax;    je .Lvc_chk_num_un
+    cmpl $OP_BNOT, %eax;   je .Lvc_chk_num_un
     cmpl $OP_NOT, %eax;    je .Lvc_chk_bool_un
     cmpl $OP_ARG, %eax;    je .Lvc_chk_arg
     cmpl $OP_CALL, %eax;   je .Lvc_chk_call
@@ -261,6 +268,10 @@ verdict_checker_run:
     jb .Lvc_op_next
     cmpl $OP_GE, %eax
     jbe .Lvc_chk_cmp_bin
+    cmpl $OP_BAND, %eax
+    jb .Lvc_op_next
+    cmpl $OP_SHR, %eax
+    jbe .Lvc_chk_num_bin
     jmp .Lvc_op_next
 
 .Lvc_bad_op:

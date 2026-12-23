@@ -156,14 +156,16 @@ run_tests() {
     local failed=0
     local f
 
-    if [ -d "$ROOT_DIR/tests/pass" ]; then
-        for f in "$ROOT_DIR/tests/pass"/*.asy; do
-            [ -e "$f" ] || continue
-            run_one_pass "$f" || failed=1
-        done
-    fi
+    for d in "pass" "v02_pass"; do
+        if [ -d "$ROOT_DIR/tests/$d" ]; then
+            for f in "$ROOT_DIR/tests/$d"/*.asy; do
+                [ -e "$f" ] || continue
+                run_one_pass "$f" || failed=1
+            done
+        fi
+    done
 
-    for pair in "fail_code:2" "fail_type:3" "fail_memory:4"; do
+    for pair in "fail_code:2" "fail_type:3" "v02_fail_type:3" "fail_memory:4"; do
         local dir="${pair%%:*}"
         local exp="${pair##*:}"
         if [ -d "$ROOT_DIR/tests/$dir" ]; then

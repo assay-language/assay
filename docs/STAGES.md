@@ -17,7 +17,7 @@
 - **Files:** `stage0/frontend/code_checker.s`, `stage0/checkers/type_checker.s`, `stage0/core/diagnostics.s`
 - **Task:** Add `&`, `|`, `^`, `~`, `<<`, `>>` tokens, precedence, AST nodes, and strict numeric type checks (`i64`/`u8`).
 
-### [ ] Stage 3 — Bitwise Ops (IR, Checkers, Codegen & Tests)
+### [x] Stage 3 — Bitwise Ops (IR, Checkers, Codegen & Tests)
 - **Files:** `stage0/ir/ir_lower.s`, `stage0/checkers/memory_checker.s`, `stage0/checkers/verdict_checker.s`, `stage0/backend/codegen_x64.s`, `tests/`
 - **Task:** Lower, audit, and emit `x86_64` instructions for all 6 bitwise ops; add pass/fail tests.
 
