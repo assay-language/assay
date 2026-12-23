@@ -78,7 +78,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
   - Exit codes: `0` approved · `1` usage/I/O · `2` code · `3` type · `4` memory · `5` verdict
 - **Done when:** Compiled `.asy` programs assemble/link with `as` + `ld` and execute with the expected stdout and exit code.
 
-### [ ] Stage 9 — Full Test Suite & Final v0.1 Verification (`tests/`)
+### [x] Stage 9 — Full Test Suite & Final v0.1 Verification (`tests/`)
 - **Files (≤ 5 per folder):**
   - `tests/pass/` (5 files)
   - `tests/fail_code/` (5 files — expect exit `2`)
