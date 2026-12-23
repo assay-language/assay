@@ -19,7 +19,7 @@
 .equ TYPE_U8,         2
 .equ TYPE_BOOL,       3
 
-.equ FUNC_CAP,        64
+.equ FUNC_CAP,        256
 .equ FUNC_SIZE,       64
 .equ IR_SIZE,         32
 .equ SYM_SIZE,        64

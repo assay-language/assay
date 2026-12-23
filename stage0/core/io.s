@@ -17,7 +17,7 @@
 
 .equ O_RDONLY,    0
 .equ O_WRONLY_CT, 0x241          # O_WRONLY | O_CREAT | O_TRUNC
-.equ OUT_ASM_CAP, 1048576
+.equ OUT_ASM_CAP, 4194304
 
 # ---------------------------------------------------------------------------
 # Linux syscall wrappers

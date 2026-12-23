@@ -62,7 +62,7 @@
 ### [x] Stage 13 — `compiler/core/diagnostics.asy`
 - **Task:** Central error catalog (`E0xx`–`E4xx`, `W3xx` + optional `hint:`), ANSI Unicode cards, dynamic-width Memory Table, and Final Verdict Box.
 
-### [ ] Stage 14 — `compiler/frontend/code_checker.asy`
+### [x] Stage 14 — `compiler/frontend/code_checker.asy`
 - **Task:** Port lexer, recursive-descent parser (v0.1 + bitwise + `array[T, N]`), two-pass scopes, checks, and `ID₁`.
 
 ### [ ] Stage 15 — `compiler/checkers/type_checker.asy`

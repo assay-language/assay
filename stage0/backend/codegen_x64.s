@@ -596,7 +596,7 @@ cg_emit_op:
 .Lco_ok:
     # Return last asm_emit overflow flag? Simple check against OUT_ASM_CAP:
     xorl %eax, %eax
-    cmpq $262144, out_asm_len(%rip)
+    cmpq $4194304, out_asm_len(%rip)
     jb .Lco_done
     movl $1, %eax
 .Lco_done:
