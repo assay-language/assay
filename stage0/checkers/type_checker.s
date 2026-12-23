@@ -52,13 +52,18 @@
 .equ NODE_CONTINUE,   10
 .equ NODE_RETURN,     11
 .equ NODE_WRITE,      12
-.equ NODE_CALL_STMT,  13
-.equ NODE_INT,        20
+.equ NODE_CALL_STMT,    13
+.equ NODE_STATIC_ARRAY, 14
+.equ NODE_INDEX_ASSIGN, 15
+.equ NODE_INT,          20
 .equ NODE_BOOL,       21
 .equ NODE_IDENT,      22
 .equ NODE_UNARY,      23
 .equ NODE_BINARY,     24
 .equ NODE_CALL,       25
+.equ NODE_INDEX,      26
+.equ NODE_ARRAY_INIT, 27
+.equ NODE_ARRAY_FILL, 28
 
 # Token operator kinds (shared with code_checker.s)
 .equ TOK_PLUS,        48
@@ -86,11 +91,16 @@
 .equ SY_KIND,         0
 .equ SY_TYPE,         4
 .equ SY_SLOT,         16
+.equ SY_FLAGS,        20
 .equ SY_AST,          44
-.equ SYM_VAR,         1
-.equ SYM_CONST,       2
-.equ SYM_PARAM,       3
-.equ SYM_FUNC,        4
+.equ SY_ARRLEN,       48
+.equ SYM_VAR,          1
+.equ SYM_CONST,        2
+.equ SYM_PARAM,        3
+.equ SYM_FUNC,         4
+.equ SYM_ARRAY,        5
+.equ SYM_STATIC_ARRAY, 6
+.equ SYM_FLAG_CONST,   2
 
 # TypeEntry offsets (32 B)
 .equ TE_TYPE,         0
@@ -98,6 +108,7 @@
 .equ TE_IS_CONST,     8
 .equ TE_CONST_EXPR,   12
 .equ TE_CONST_VAL,    16
+.equ TE_ARRLEN,       24
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -121,6 +132,20 @@ type_checker_run:
     movl ast_root(%rip), %edi
     cmpl $-1, %edi
     je .Ltc_fail
+    call tc_node_ptr
+    movl AN_C1(%rax), %r12d      # first NODE_STATIC_ARRAY
+.Ltc_sarr_loop:
+    cmpl $-1, %r12d
+    je .Ltc_funcs_start
+    movl %r12d, %edi
+    call tc_check_array_decl
+    movl %r12d, %edi
+    call tc_node_ptr
+    movl AN_NEXT(%rax), %r12d
+    jmp .Ltc_sarr_loop
+
+.Ltc_funcs_start:
+    movl ast_root(%rip), %edi
     call tc_node_ptr
     movl AN_C0(%rax), %r12d      # first NODE_FUNC
 
@@ -300,7 +325,8 @@ tc_check_stmt:
     movl AN_KIND(%r12), %ecx
 
     cmpl $NODE_VAR_DECL,  %ecx; je .Ltcs_vardecl
-    cmpl $NODE_ASSIGN,    %ecx; je .Ltcs_assign
+    cmpl $NODE_ASSIGN,       %ecx; je .Ltcs_assign
+    cmpl $NODE_INDEX_ASSIGN, %ecx; je .Ltcs_idx_assign
     cmpl $NODE_IF,        %ecx; je .Ltcs_if
     cmpl $NODE_WHILE,     %ecx; je .Ltcs_while
     cmpl $NODE_RETURN,    %ecx; je .Ltcs_return
@@ -310,6 +336,12 @@ tc_check_stmt:
     jmp .Ltcs_done
 
 .Ltcs_vardecl:
+    cmpl $0, AN_EXTRA(%r12)
+    je .Ltcs_vd_scalar
+    movl %ebx, %edi
+    call tc_check_array_decl
+    jmp .Ltcs_done
+.Ltcs_vd_scalar:
     movl AN_TYPE(%r12), %r13d    # declared type
     cmpl $TYPE_VOID, %r13d
     jne .Ltcs_vd_init
@@ -358,6 +390,10 @@ tc_check_stmt:
     jl .Ltcs_as_rhs
     call tc_sym_ptr
     movl SY_TYPE(%rax), %r13d
+    cmpl $SYM_ARRAY, SY_KIND(%rax)
+    je .Ltcs_as_is_arr
+    cmpl $SYM_STATIC_ARRAY, SY_KIND(%rax)
+    je .Ltcs_as_is_arr
     cmpl $SYM_CONST, SY_KIND(%rax)
     jne .Ltcs_as_rhs
     # E203: cannot reassign const!
@@ -367,6 +403,15 @@ tc_check_stmt:
     movl AN_COL(%r12), %ecx
     movl AN_LEN(%r12), %r8d
     leaq det_is_const(%rip), %r9
+    call diag_add_error
+    jmp .Ltcs_as_rhs
+.Ltcs_as_is_arr:
+    movl $217, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
     call diag_add_error
 .Ltcs_as_rhs:
     movl AN_C0(%r12), %edi
@@ -380,6 +425,76 @@ tc_check_stmt:
     cmpl %r13d, %eax
     je .Ltcs_done
     movl AN_C0(%r12), %edi
+    call tc_node_ptr
+    movl $210, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%rax), %edx
+    movl AN_COL(%rax), %ecx
+    movl AN_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    jmp .Ltcs_done
+
+.Ltcs_idx_assign:
+    movl $TYPE_ERR, %r13d
+    movl AN_VAL(%r12), %edi
+    cmpl $0, %edi
+    jl .Ltcs_ia_idx
+    call tc_sym_ptr
+    movl SY_KIND(%rax), %ecx
+    cmpl $SYM_ARRAY, %ecx
+    je .Ltcs_ia_sym_ok
+    cmpl $SYM_STATIC_ARRAY, %ecx
+    je .Ltcs_ia_sym_ok
+    movl $217, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    jmp .Ltcs_ia_idx
+.Ltcs_ia_sym_ok:
+    movl SY_TYPE(%rax), %r13d
+    testl $SYM_FLAG_CONST, SY_FLAGS(%rax)
+    jz .Ltcs_ia_idx
+    movl $218, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Ltcs_ia_idx:
+    movl AN_C0(%r12), %edi
+    movl $TYPE_I64, %esi
+    movl $1, %edx
+    call tc_check_expr
+    cmpl $TYPE_ERR, %eax
+    je .Ltcs_ia_rhs
+    cmpl $TYPE_I64, %eax
+    je .Ltcs_ia_rhs
+    movl AN_C0(%r12), %edi
+    call tc_node_ptr
+    movl $216, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%rax), %edx
+    movl AN_COL(%rax), %ecx
+    movl AN_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Ltcs_ia_rhs:
+    movl AN_C1(%r12), %edi
+    movl %r13d, %esi
+    movl $1, %edx
+    call tc_check_expr
+    cmpl $TYPE_ERR, %eax
+    je .Ltcs_done
+    cmpl $TYPE_ERR, %r13d
+    je .Ltcs_done
+    cmpl %r13d, %eax
+    je .Ltcs_done
+    movl AN_C1(%r12), %edi
     call tc_node_ptr
     movl $210, %edi
     movl $DIAG_TYPE, %esi
@@ -530,6 +645,124 @@ tc_check_stmt:
     popq %rbx
     ret
 
+# tc_check_array_decl(edi = NODE_VAR_DECL or NODE_STATIC_ARRAY idx)
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+tc_check_array_decl:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    subq $8, %rsp
+
+    movl %edi, %ebx
+    call tc_node_ptr
+    movq %rax, %r12
+    movl AN_TYPE(%r12), %r13d
+    movl AN_EXTRA(%r12), %r14d
+
+    cmpl $TYPE_VOID, %r13d
+    jne .Ltcad_init
+    movl $213, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+
+.Ltcad_init:
+    movl AN_C0(%r12), %edi
+    cmpl $-1, %edi
+    je .Ltcad_rec
+    call tc_node_ptr
+    movq %rax, %r15
+    movl AN_EXTRA(%r15), %eax
+    cmpl %r14d, %eax
+    je .Ltcad_kind
+    movl $214, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r15), %edx
+    movl AN_COL(%r15), %ecx
+    movl AN_LEN(%r15), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+
+.Ltcad_kind:
+    cmpl $NODE_ARRAY_FILL, AN_KIND(%r15)
+    je .Ltcad_fill
+    movl AN_C0(%r15), %r15d
+.Ltcad_elem_loop:
+    cmpl $-1, %r15d
+    je .Ltcad_rec
+    movl %r15d, %edi
+    movl %r13d, %esi
+    movl $1, %edx
+    call tc_check_expr
+    cmpl $TYPE_ERR, %eax
+    je .Ltcad_elem_next
+    cmpl $TYPE_VOID, %r13d
+    je .Ltcad_elem_next
+    cmpl %r13d, %eax
+    je .Ltcad_elem_next
+    movl %r15d, %edi
+    call tc_node_ptr
+    movl $215, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%rax), %edx
+    movl AN_COL(%rax), %ecx
+    movl AN_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Ltcad_elem_next:
+    movl %r15d, %edi
+    call tc_node_ptr
+    movl AN_NEXT(%rax), %r15d
+    jmp .Ltcad_elem_loop
+
+.Ltcad_fill:
+    movl AN_C0(%r15), %edi
+    movl %r13d, %esi
+    movl $1, %edx
+    call tc_check_expr
+    cmpl $TYPE_ERR, %eax
+    je .Ltcad_rec
+    cmpl $TYPE_VOID, %r13d
+    je .Ltcad_rec
+    cmpl %r13d, %eax
+    je .Ltcad_rec
+    movl AN_C0(%r15), %edi
+    call tc_node_ptr
+    movl $215, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%rax), %edx
+    movl AN_COL(%rax), %ecx
+    movl AN_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+
+.Ltcad_rec:
+    movl %ebx, %edi
+    call tc_type_ptr
+    movl %r13d, TE_TYPE(%rax)
+    movl AN_FLAGS(%r12), %ecx
+    movl %ecx, TE_IS_CONST(%rax)
+    movl %r14d, TE_ARRLEN(%rax)
+    pushq %rax
+    movl %r13d, %edi
+    call tc_type_bytes
+    imull %r14d, %eax
+    popq %rcx
+    movl %eax, TE_BYTES(%rcx)
+
+    addq $8, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
 # ---------------------------------------------------------------------------
 # Expression type checker + safe constant folder
 # tc_check_expr(edi=node_idx, esi=expected_type, edx=need_value) -> eax=resolved TYPE_*
@@ -558,6 +791,7 @@ tc_check_expr:
     cmpl $NODE_UNARY,  %ecx; je .Ltce_unary
     cmpl $NODE_BINARY, %ecx; je .Ltce_binary
     cmpl $NODE_CALL,   %ecx; je .Ltce_call
+    cmpl $NODE_INDEX,  %ecx; je .Ltce_index
     jmp .Ltce_ret_err
 
 .Ltce_int:
@@ -612,14 +846,81 @@ tc_check_expr:
     cmpl $0, %edi
     jl .Ltce_ret_err
     call tc_sym_ptr
+    movl SY_KIND(%rax), %ecx
+    cmpl $SYM_ARRAY, %ecx
+    je .Ltce_id_is_arr
+    cmpl $SYM_STATIC_ARRAY, %ecx
+    je .Ltce_id_is_arr
     movl SY_TYPE(%rax), %r15d
     xorl %edx, %edx
-    cmpl $SYM_CONST, SY_KIND(%rax)
+    cmpl $SYM_CONST, %ecx
     jne .Ltce_id_write
     movl $1, %edx
 .Ltce_id_write:
     movl %ebx, %edi
     movl %r15d, %esi
+    xorl %ecx, %ecx
+    xorq %r8, %r8
+    call tc_write_type
+    movl %r15d, %eax
+    jmp .Ltce_done
+.Ltce_id_is_arr:
+    movl $217, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    jmp .Ltce_ret_err
+
+.Ltce_index:
+    movl AN_VAL(%r12), %edi
+    cmpl $0, %edi
+    jl .Ltce_ret_err
+    call tc_sym_ptr
+    movl SY_KIND(%rax), %ecx
+    cmpl $SYM_ARRAY, %ecx
+    je .Ltce_idx_sym_ok
+    cmpl $SYM_STATIC_ARRAY, %ecx
+    je .Ltce_idx_sym_ok
+    movl $217, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    jmp .Ltce_ret_err
+.Ltce_idx_sym_ok:
+    movl SY_TYPE(%rax), %r15d
+    xorl %edx, %edx
+    testl $SYM_FLAG_CONST, SY_FLAGS(%rax)
+    jz .Ltce_idx_chk_i
+    movl $1, %edx
+.Ltce_idx_chk_i:
+    movl %edx, 0(%rsp)
+    movl AN_C0(%r12), %edi
+    movl $TYPE_I64, %esi
+    movl $1, %edx
+    call tc_check_expr
+    cmpl $TYPE_ERR, %eax
+    je .Ltce_idx_write
+    cmpl $TYPE_I64, %eax
+    je .Ltce_idx_write
+    movl AN_C0(%r12), %edi
+    call tc_node_ptr
+    movl $216, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%rax), %edx
+    movl AN_COL(%rax), %ecx
+    movl AN_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Ltce_idx_write:
+    movl %ebx, %edi
+    movl %r15d, %esi
+    movl 0(%rsp), %edx
     xorl %ecx, %ecx
     xorq %r8, %r8
     call tc_write_type

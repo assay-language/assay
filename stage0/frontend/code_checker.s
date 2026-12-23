@@ -58,6 +58,7 @@
 .equ TOK_U8,        23
 .equ TOK_BOOL,      24
 .equ TOK_VOID,      25
+.equ TOK_ARRAY,     26
 .equ TOK_LPAREN,    40
 .equ TOK_RPAREN,    41
 .equ TOK_LBRACE,    42
@@ -80,6 +81,8 @@
 .equ TOK_AND,       59
 .equ TOK_OR,        60
 .equ TOK_NOT,       61
+.equ TOK_LBRACKET,  62
+.equ TOK_RBRACKET,  63
 .equ TOK_BIT_AND,   64
 .equ TOK_BIT_OR,    65
 .equ TOK_BIT_XOR,   66
@@ -115,13 +118,18 @@
 .equ NODE_CONTINUE,  10
 .equ NODE_RETURN,    11
 .equ NODE_WRITE,     12
-.equ NODE_CALL_STMT, 13
-.equ NODE_INT,       20
+.equ NODE_CALL_STMT,    13
+.equ NODE_STATIC_ARRAY, 14
+.equ NODE_INDEX_ASSIGN, 15
+.equ NODE_INT,          20
 .equ NODE_BOOL,      21
 .equ NODE_IDENT,     22
 .equ NODE_UNARY,     23
 .equ NODE_BINARY,    24
-.equ NODE_CALL,      25
+.equ NODE_CALL,       25
+.equ NODE_INDEX,      26
+.equ NODE_ARRAY_INIT, 27
+.equ NODE_ARRAY_FILL, 28
 
 # Symbol offsets (64 B)
 .equ SY_KIND,       0
@@ -136,11 +144,15 @@
 .equ SY_COL,        36
 .equ SY_LEN,        40
 .equ SY_AST,        44
+.equ SY_ARRLEN,     48
 
-.equ SYM_VAR,       1
-.equ SYM_CONST,     2
-.equ SYM_PARAM,     3
-.equ SYM_FUNC,      4
+.equ SYM_VAR,          1
+.equ SYM_CONST,        2
+.equ SYM_PARAM,        3
+.equ SYM_FUNC,         4
+.equ SYM_ARRAY,        5
+.equ SYM_STATIC_ARRAY, 6
+.equ SYM_FLAG_CONST,   2
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -158,6 +170,8 @@ code_checker_run:
     movl $0, cc_loop_depth(%rip)
     movl $0, cc_scope_depth(%rip)
     movl $0, cc_cur_func_sym(%rip)
+    movl $0, cc_last_arrlen(%rip)
+    movl $-1, cc_sarr_tail(%rip)
     movl $0, cc_cur_func_id(%rip)
     movl $0, cc_func_counter(%rip)
     movl $0, cc_main_found(%rip)
@@ -350,6 +364,8 @@ cc_lex:
     cmpb $')', %al;  je .Lp_rparen
     cmpb $'{', %al;  je .Lp_lbrace
     cmpb $'}', %al;  je .Lp_rbrace
+    cmpb $'[', %al;  je .Lp_lbracket
+    cmpb $']', %al;  je .Lp_rbracket
     cmpb $':', %al;  je .Lp_colon
     cmpb $';', %al;  je .Lp_semi
     cmpb $',', %al;  je .Lp_comma
@@ -382,7 +398,9 @@ cc_lex:
 .Lp_lparen: movl $TOK_LPAREN, %edi; jmp .Lp_emit1
 .Lp_rparen: movl $TOK_RPAREN, %edi; jmp .Lp_emit1
 .Lp_lbrace: movl $TOK_LBRACE, %edi; jmp .Lp_emit1
-.Lp_rbrace: movl $TOK_RBRACE, %edi; jmp .Lp_emit1
+.Lp_rbrace:   movl $TOK_RBRACE,   %edi; jmp .Lp_emit1
+.Lp_lbracket: movl $TOK_LBRACKET, %edi; jmp .Lp_emit1
+.Lp_rbracket: movl $TOK_RBRACKET, %edi; jmp .Lp_emit1
 .Lp_colon:  movl $TOK_COLON,  %edi; jmp .Lp_emit1
 .Lp_semi:   movl $TOK_SEMI,   %edi; jmp .Lp_emit1
 .Lp_comma:  movl $TOK_COMMA,  %edi; jmp .Lp_emit1
@@ -770,14 +788,17 @@ cc_expect:
     popq %rbx
     ret
 
-# cc_parse_type() -> eax = TYPE_* (or -1 on error)
+# cc_parse_type() -> eax = TYPE_* (elem type for arrays), sets cc_last_arrlen (0=scalar, N>=1=array)
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
 cc_parse_type:
+    movl $0, cc_last_arrlen(%rip)
     call cc_cur_tok
     movl TK_KIND(%rax), %ecx
-    cmpl $TOK_I64,  %ecx; je .Lpt_i64
-    cmpl $TOK_U8,   %ecx; je .Lpt_u8
-    cmpl $TOK_BOOL, %ecx; je .Lpt_bool
-    cmpl $TOK_VOID, %ecx; je .Lpt_void
+    cmpl $TOK_I64,   %ecx; je .Lpt_i64
+    cmpl $TOK_U8,    %ecx; je .Lpt_u8
+    cmpl $TOK_BOOL,  %ecx; je .Lpt_bool
+    cmpl $TOK_VOID,  %ecx; je .Lpt_void
+    cmpl $TOK_ARRAY, %ecx; je .Lpt_array
     # Error E102
     movl $102, %edi
     movl $DIAG_CODE, %esi
@@ -792,6 +813,75 @@ cc_parse_type:
 .Lpt_u8:   call cc_advance; movl $TYPE_U8,   %eax; ret
 .Lpt_bool: call cc_advance; movl $TYPE_BOOL, %eax; ret
 .Lpt_void: call cc_advance; movl $TYPE_VOID, %eax; ret
+.Lpt_array:
+    pushq %rbx
+    pushq %r12
+    subq $8, %rsp
+    call cc_advance              # consume 'array'
+    movl $TOK_LBRACKET, %edi
+    movl $115, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpt_arr_fail
+    # Disallow nested array[array[...], N] -> E117
+    call cc_cur_tok
+    cmpl $TOK_ARRAY, TK_KIND(%rax)
+    jne .Lpt_arr_elem
+    movl $117, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%rax), %edx
+    movl TK_COL(%rax), %ecx
+    movl TK_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    jmp .Lpt_arr_fail
+.Lpt_arr_elem:
+    call cc_parse_type
+    testl %eax, %eax
+    js .Lpt_arr_fail
+    movl %eax, %ebx              # element type
+    movl $TOK_COMMA, %edi
+    movl $102, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpt_arr_fail
+    # Length must be positive integer literal >= 1 -> E116
+    call cc_cur_tok
+    movq %rax, %r12
+    cmpl $TOK_INT, TK_KIND(%r12)
+    jne .Lpt_arr_badlen
+    cmpq $1, TK_INTVAL(%r12)
+    jl .Lpt_arr_badlen
+    cmpq $0x7fffffff, TK_INTVAL(%r12)
+    jg .Lpt_arr_badlen
+    call cc_advance              # consume INT
+    movl $TOK_RBRACKET, %edi
+    movl $115, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpt_arr_fail
+    movq TK_INTVAL(%r12), %rax
+    movl %eax, cc_last_arrlen(%rip)
+    movl %ebx, %eax
+    addq $8, %rsp
+    popq %r12
+    popq %rbx
+    ret
+.Lpt_arr_badlen:
+    movl $116, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%r12), %edx
+    movl TK_COL(%r12), %ecx
+    movl TK_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Lpt_arr_fail:
+    movl $0, cc_last_arrlen(%rip)
+    movl $-1, %eax
+    addq $8, %rsp
+    popq %r12
+    popq %rbx
+    ret
 
 # cc_pack_name(rdi = tok_ptr) -> rax = (start_offset << 32) | len
 cc_pack_name:
@@ -844,6 +934,10 @@ cc_parse_program:
     je .Lpp_done
     cmpl $TOK_FUNCTION, %eax
     je .Lpp_func
+    cmpl $TOK_VAR, %eax
+    je .Lpp_sarr
+    cmpl $TOK_CONST, %eax
+    je .Lpp_sarr
     call cc_cur_tok
     movl $102, %edi
     movl $DIAG_CODE, %esi
@@ -872,6 +966,25 @@ cc_parse_program:
     movl %r13d, AN_NEXT(%rax)
 .Lpp_set_tail:
     movl %r13d, %r12d
+    jmp .Lpp_loop
+
+.Lpp_sarr:
+    call cc_parse_static_array
+    testl %eax, %eax
+    js .Lpp_loop
+    movl %eax, %r13d
+    cmpl $-1, cc_sarr_tail(%rip)
+    jne .Lpp_sarr_link
+    movl %ebx, %edi
+    call cc_node_ptr
+    movl %r13d, AN_C1(%rax)
+    jmp .Lpp_sarr_tail
+.Lpp_sarr_link:
+    movl cc_sarr_tail(%rip), %edi
+    call cc_node_ptr
+    movl %r13d, AN_NEXT(%rax)
+.Lpp_sarr_tail:
+    movl %r13d, cc_sarr_tail(%rip)
     jmp .Lpp_loop
 
 .Lpp_done:
@@ -946,6 +1059,19 @@ cc_parse_func:
     call cc_parse_type
     testl %eax, %eax
     js .Lpf_sync
+    cmpl $0, cc_last_arrlen(%rip)
+    je .Lpf_param_type_ok
+    call cc_cur_tok
+    movl $117, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%rax), %edx
+    movl TK_COL(%rax), %ecx
+    movl TK_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    movl $0, cc_last_arrlen(%rip)
+    jmp .Lpf_sync
+.Lpf_param_type_ok:
     movl %eax, 0(%rsp)           # param type
 
     movl $NODE_PARAM, %edi
@@ -1001,6 +1127,19 @@ cc_parse_func:
     call cc_parse_type
     testl %eax, %eax
     js .Lpf_sync
+    cmpl $0, cc_last_arrlen(%rip)
+    je .Lpf_ret_ok
+    call cc_cur_tok
+    movl $117, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%rax), %edx
+    movl TK_COL(%rax), %ecx
+    movl TK_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    movl $0, cc_last_arrlen(%rip)
+    jmp .Lpf_sync
+.Lpf_ret_ok:
     movl %eax, 0(%rsp)           # ret_type
 
     movl %ebx, %edi
@@ -1157,7 +1296,10 @@ cc_parse_vardecl:
     call cc_parse_type
     testl %eax, %eax
     js .Lvd_sync
-    movl %eax, 0(%rsp)           # decl type
+    movl %eax, 0(%rsp)           # decl type (elem type for arrays)
+    movl cc_last_arrlen(%rip), %eax
+    movl %eax, 4(%rsp)           # arrlen (0=scalar, N>=1=array)
+    movl $0, cc_last_arrlen(%rip)
 
     # Require '=' (E106 if missing initial value!)
     call cc_cur_tok
@@ -1173,7 +1315,13 @@ cc_parse_vardecl:
     jmp .Lvd_sync
 .Lvd_have_eq:
     call cc_advance              # consume '='
+    cmpl $0, 4(%rsp)
+    jne .Lvd_arr_init
     call cc_parse_expr
+    jmp .Lvd_init_done
+.Lvd_arr_init:
+    call cc_parse_array_init
+.Lvd_init_done:
     testl %eax, %eax
     js .Lvd_sync
     movl %eax, %r14d             # init expr idx
@@ -1200,6 +1348,8 @@ cc_parse_vardecl:
     movl %ecx, AN_TYPE(%rax)
     movq %r12, AN_VAL(%rax)
     movl %r14d, AN_C0(%rax)
+    movl 4(%rsp), %ecx
+    movq %rcx, AN_EXTRA(%rax)
     movl %ebx, %eax
     jmp .Lvd_ret
 .Lvd_sync:
@@ -1208,6 +1358,240 @@ cc_parse_vardecl:
     movl $-1, %eax
 .Lvd_ret:
     addq $8, %rsp
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# cc_parse_static_array() -> eax = NODE_STATIC_ARRAY idx (or -1 on error)
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+cc_parse_static_array:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    subq $8, %rsp
+
+    call cc_advance              # var or const
+    xorl %r13d, %r13d
+    cmpl $TOK_CONST, TK_KIND(%rax)
+    jne .Lpsa_ident
+    movl $1, %r13d
+.Lpsa_ident:
+    movl $TOK_IDENT, %edi
+    movl $102, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpsa_sync
+    movq %rax, %r12
+
+    movl $TOK_COLON, %edi
+    movl $102, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpsa_sync
+
+    call cc_parse_type
+    testl %eax, %eax
+    js .Lpsa_sync
+    movl %eax, 0(%rsp)           # elem type
+    movl cc_last_arrlen(%rip), %eax
+    movl %eax, 4(%rsp)           # arrlen
+    movl $0, cc_last_arrlen(%rip)
+    cmpl $0, 4(%rsp)
+    jne .Lpsa_eq
+    movl $102, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%r12), %edx
+    movl TK_COL(%r12), %ecx
+    movl TK_LEN(%r12), %r8d
+    leaq det_exp_sarr(%rip), %r9
+    call diag_add_error
+    jmp .Lpsa_sync
+.Lpsa_eq:
+    call cc_cur_tok
+    cmpl $TOK_ASSIGN, TK_KIND(%rax)
+    je .Lpsa_have_eq
+    movl $106, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%r12), %edx
+    movl TK_COL(%r12), %ecx
+    movl TK_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    jmp .Lpsa_sync
+.Lpsa_have_eq:
+    call cc_advance              # consume '='
+    call cc_parse_array_init
+    testl %eax, %eax
+    js .Lpsa_sync
+    movl %eax, %r14d
+
+    movl $TOK_SEMI, %edi
+    movl $103, %esi
+    call cc_expect
+
+    movl $NODE_STATIC_ARRAY, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpsa_fail
+    movl %eax, %ebx
+    movq %r12, %rdi
+    call cc_pack_name
+    movq %rax, %r12
+    movl %ebx, %edi
+    call cc_node_ptr
+    movl %r13d, AN_FLAGS(%rax)
+    movl 0(%rsp), %ecx
+    movl %ecx, AN_TYPE(%rax)
+    movq %r12, AN_VAL(%rax)
+    movl %r14d, AN_C0(%rax)
+    movl 4(%rsp), %ecx
+    movq %rcx, AN_EXTRA(%rax)
+    movl %ebx, %eax
+    jmp .Lpsa_ret
+.Lpsa_sync:
+    call cc_sync_stmt
+.Lpsa_fail:
+    movl $-1, %eax
+.Lpsa_ret:
+    addq $8, %rsp
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# cc_parse_array_init() -> eax = NODE_ARRAY_INIT or NODE_ARRAY_FILL idx (or -1 on error)
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+cc_parse_array_init:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    subq $8, %rsp
+
+    call cc_cur_tok
+    movq %rax, %r12              # '[' token
+    movl $TOK_LBRACKET, %edi
+    movl $115, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpai_fail
+
+    # Empty initializer '[]' -> E118
+    call cc_cur_kind
+    cmpl $TOK_RBRACKET, %eax
+    jne .Lpai_first
+    movl $118, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%r12), %edx
+    movl TK_COL(%r12), %ecx
+    movl TK_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    call cc_advance
+    jmp .Lpai_fail
+
+.Lpai_first:
+    call cc_parse_expr
+    testl %eax, %eax
+    js .Lpai_fail
+    movl %eax, %r13d             # first elem idx
+    movl %eax, %r14d             # tail elem idx
+    movl $1, %r15d               # count = 1
+
+    call cc_cur_kind
+    cmpl $TOK_SEMI, %eax
+    je .Lpai_fill
+
+    # Element list: [e0, e1, ...]
+.Lpai_list_loop:
+    call cc_cur_kind
+    cmpl $TOK_COMMA, %eax
+    jne .Lpai_list_end
+    call cc_advance              # consume ','
+    call cc_parse_expr
+    testl %eax, %eax
+    js .Lpai_fail
+    movl %eax, %ebx
+    movl %r14d, %edi
+    call cc_node_ptr
+    movl %ebx, AN_NEXT(%rax)
+    movl %ebx, %r14d
+    incl %r15d
+    jmp .Lpai_list_loop
+.Lpai_list_end:
+    movl $TOK_RBRACKET, %edi
+    movl $115, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpai_fail
+    movl $NODE_ARRAY_INIT, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpai_fail
+    movl %eax, %ebx
+    movl %ebx, %edi
+    call cc_node_ptr
+    movl %r13d, AN_C0(%rax)
+    movq %r15, AN_EXTRA(%rax)
+    movl %ebx, %eax
+    jmp .Lpai_ret
+
+    # Fill initializer: [val; N]
+.Lpai_fill:
+    call cc_advance              # consume ';'
+    call cc_cur_tok
+    movq %rax, %r14              # N token
+    cmpl $TOK_INT, TK_KIND(%r14)
+    jne .Lpai_bad_fill
+    cmpq $1, TK_INTVAL(%r14)
+    jl .Lpai_bad_fill
+    cmpq $0x7fffffff, TK_INTVAL(%r14)
+    jg .Lpai_bad_fill
+    call cc_advance
+    movl $TOK_RBRACKET, %edi
+    movl $115, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpai_fail
+    movl $NODE_ARRAY_FILL, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpai_fail
+    movl %eax, %ebx
+    movl %ebx, %edi
+    call cc_node_ptr
+    movl %r13d, AN_C0(%rax)
+    movq TK_INTVAL(%r14), %rcx
+    movq %rcx, AN_EXTRA(%rax)
+    movl %ebx, %eax
+    jmp .Lpai_ret
+.Lpai_bad_fill:
+    movl $116, %edi
+    movl $DIAG_CODE, %esi
+    movl TK_LINE(%r14), %edx
+    movl TK_COL(%r14), %ecx
+    movl TK_LEN(%r14), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Lpai_fail:
+    movl $-1, %eax
+.Lpai_ret:
+    addq $8, %rsp
+    popq %r15
     popq %r14
     popq %r13
     popq %r12
@@ -1223,6 +1607,8 @@ cc_parse_ident_stmt:
     call cc_cur_kind
     cmpl $TOK_ASSIGN, %eax
     je .Lis_assign
+    cmpl $TOK_LBRACKET, %eax
+    je .Lis_idx_assign
     cmpl $TOK_LPAREN, %eax
     je .Lis_call
     call cc_cur_tok
@@ -1263,6 +1649,54 @@ cc_parse_ident_stmt:
     movl %r13d, AN_C0(%rax)
     movl %ebx, %eax
     jmp .Lis_ret
+
+.Lis_idx_assign:
+    call cc_advance              # consume '['
+    call cc_parse_expr
+    testl %eax, %eax
+    js .Lis_sync
+    movl %eax, %r13d             # idx expr
+    movl $TOK_RBRACKET, %edi
+    movl $115, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lis_sync
+    movl $TOK_ASSIGN, %edi
+    movl $102, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lis_sync
+    call cc_parse_expr
+    testl %eax, %eax
+    js .Lis_sync
+    pushq %rax
+    subq $8, %rsp
+    movl $TOK_SEMI, %edi
+    movl $103, %esi
+    call cc_expect
+    movl $NODE_INDEX_ASSIGN, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lis_ia_fail
+    movl %eax, %ebx
+    movq %r12, %rdi
+    call cc_pack_name
+    movq %rax, %r12
+    movl %ebx, %edi
+    call cc_node_ptr
+    movq %r12, AN_VAL(%rax)
+    movl %r13d, AN_C0(%rax)
+    addq $8, %rsp
+    popq %rcx
+    movl %ecx, AN_C1(%rax)
+    movl %ebx, %eax
+    jmp .Lis_ret
+.Lis_ia_fail:
+    addq $16, %rsp
+    jmp .Lis_fail
 
 .Lis_call:
     movq %r12, %rdi
@@ -2085,11 +2519,49 @@ cc_parse_primary:
 .Lpr_ident:
     call cc_advance
     call cc_cur_kind
+    cmpl $TOK_LBRACKET, %eax
+    je .Lpr_index
     cmpl $TOK_LPAREN, %eax
     jne .Lpr_plain_ident
     movq %r12, %rdi
     call cc_parse_call_after_ident
     jmp .Lpr_ret
+.Lpr_index:
+    call cc_advance              # consume '['
+    call cc_parse_expr
+    testl %eax, %eax
+    js .Lpr_ret
+    pushq %rax
+    subq $8, %rsp
+    movl $TOK_RBRACKET, %edi
+    movl $115, %esi
+    call cc_expect
+    testq %rax, %rax
+    jz .Lpr_idx_fail
+    movl $NODE_INDEX, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpr_idx_fail
+    movl %eax, %ebx
+    movq %r12, %rdi
+    call cc_pack_name
+    movq %rax, %r12
+    movl %ebx, %edi
+    call cc_node_ptr
+    movq %r12, AN_VAL(%rax)
+    addq $8, %rsp
+    popq %rcx
+    movl %ecx, AN_C0(%rax)
+    movl %ebx, %eax
+    jmp .Lpr_ret
+.Lpr_idx_fail:
+    addq $16, %rsp
+    movl $-1, %eax
+    jmp .Lpr_ret
+
 .Lpr_plain_ident:
     movl $NODE_IDENT, %edi
     movl TK_LINE(%r12), %esi
@@ -2286,6 +2758,54 @@ cc_sym_find_func:
     popq %rbx
     ret
 
+# cc_sym_find_sarr(edi=name_off, esi=name_len) -> eax = sym_idx or -1
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+cc_sym_find_sarr:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    subq $8, %rsp
+    movl %edi, %r12d
+    movl %esi, %r13d
+    xorl %ebx, %ebx
+    movl sym_count(%rip), %r14d
+.Lsfs_loop:
+    cmpl %r14d, %ebx
+    jae .Lsfs_none
+    imull $SYM_SIZE, %ebx, %eax
+    leaq sym_buf(%rip), %rcx
+    addq %rax, %rcx
+    cmpl $SYM_STATIC_ARRAY, SY_KIND(%rcx)
+    jne .Lsfs_next
+    cmpl %r13d, SY_NLEN(%rcx)
+    jne .Lsfs_next
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq source_buf(%rip), %rsi
+    movl SY_NOFF(%rcx), %eax
+    addq %rax, %rsi
+    movl %r13d, %edx
+    call mem_eq
+    testl %eax, %eax
+    jnz .Lsfs_found
+.Lsfs_next:
+    incl %ebx
+    jmp .Lsfs_loop
+.Lsfs_found:
+    movl %ebx, %eax
+    jmp .Lsfs_ret
+.Lsfs_none:
+    movl $-1, %eax
+.Lsfs_ret:
+    addq $8, %rsp
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
 # cc_sym_find_var(edi=name_off, esi=name_len, edx=min_scope) -> eax = sym_idx or -1
 # Searches backwards from sym_count-1 down to 0 so inner scopes shadow outer cleanly.
 cc_sym_find_var:
@@ -2370,6 +2890,63 @@ cc_resolve_and_check:
     pushq %r14
     subq $8, %rsp
 
+    # Pass A0: register all top-level static arrays (visible in all functions)
+    movl ast_root(%rip), %edi
+    call cc_node_ptr
+    movl AN_C1(%rax), %ebx
+    xorl %r12d, %r12d
+.Lrc_pass_sarr:
+    cmpl $-1, %ebx
+    je .Lrc_pass_a_start
+    movl %ebx, %edi
+    call cc_node_ptr
+    movq %rax, %r13
+    movq AN_VAL(%r13), %rcx
+    movl %ecx, %esi
+    shrq $32, %rcx
+    movl %ecx, %edi
+    call cc_sym_find_sarr
+    testl %eax, %eax
+    js .Lrc_sarr_ok
+    movl $108, %edi
+    movl $DIAG_CODE, %esi
+    movl AN_LINE(%r13), %edx
+    movl AN_COL(%r13), %ecx
+    movl AN_LEN(%r13), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    movq $-1, AN_VAL(%r13)
+    jmp .Lrc_sarr_next
+.Lrc_sarr_ok:
+    movl AN_C0(%r13), %edi
+    call cc_resolve_expr
+    movl $SYM_STATIC_ARRAY, %edi
+    movl AN_TYPE(%r13), %esi
+    xorl %edx, %edx
+    movl %r12d, %ecx
+    movq %r13, %r8
+    call cc_sym_add
+    testl %eax, %eax
+    js .Lrc_done
+    movl %eax, %r14d
+    imull $SYM_SIZE, %eax, %eax
+    leaq sym_buf(%rip), %rcx
+    addq %rax, %rcx
+    movl %r12d, SY_SLOT(%rcx)
+    movl %ebx, SY_AST(%rcx)
+    movl AN_EXTRA(%r13), %edx
+    movl %edx, SY_ARRLEN(%rcx)
+    cmpl $0, AN_FLAGS(%r13)
+    je .Lrc_sarr_store
+    orl $SYM_FLAG_CONST, SY_FLAGS(%rcx)
+.Lrc_sarr_store:
+    movq %r14, AN_VAL(%r13)
+    incl %r12d
+.Lrc_sarr_next:
+    movl AN_NEXT(%r13), %ebx
+    jmp .Lrc_pass_sarr
+
+.Lrc_pass_a_start:
     # Pass A: register all top-level functions (enables forward calls!)
     movl ast_root(%rip), %edi
     call cc_node_ptr
@@ -2613,7 +3190,8 @@ cc_resolve_stmt:
     movl AN_KIND(%r12), %ecx
 
     cmpl $NODE_VAR_DECL,  %ecx; je .Lrs_vardecl
-    cmpl $NODE_ASSIGN,    %ecx; je .Lrs_assign
+    cmpl $NODE_ASSIGN,       %ecx; je .Lrs_assign
+    cmpl $NODE_INDEX_ASSIGN, %ecx; je .Lrs_idx_assign
     cmpl $NODE_IF,        %ecx; je .Lrs_if
     cmpl $NODE_WHILE,     %ecx; je .Lrs_while
     cmpl $NODE_BREAK,     %ecx; je .Lrs_loop_kw
@@ -2647,9 +3225,14 @@ cc_resolve_stmt:
     jmp .Lrs_done
 .Lrs_vd_add:
     movl $SYM_VAR, %edi
+    cmpl $0, AN_EXTRA(%r12)
+    jne .Lrs_vd_arr
     cmpl $0, AN_FLAGS(%r12)
     je .Lrs_vd_kind_ok
     movl $SYM_CONST, %edi
+    jmp .Lrs_vd_kind_ok
+.Lrs_vd_arr:
+    movl $SYM_ARRAY, %edi
 .Lrs_vd_kind_ok:
     movl AN_TYPE(%r12), %esi
     movl cc_scope_depth(%rip), %edx
@@ -2657,6 +3240,16 @@ cc_resolve_stmt:
     movq %r12, %r8
     call cc_sym_add
     movq %rax, AN_VAL(%r12)
+    testl %eax, %eax
+    js .Lrs_done
+    imull $SYM_SIZE, %eax, %eax
+    leaq sym_buf(%rip), %rcx
+    addq %rax, %rcx
+    movl AN_EXTRA(%r12), %edx
+    movl %edx, SY_ARRLEN(%rcx)
+    cmpl $0, AN_FLAGS(%r12)
+    je .Lrs_done
+    orl $SYM_FLAG_CONST, SY_FLAGS(%rcx)
     jmp .Lrs_done
 
 .Lrs_assign:
@@ -2681,6 +3274,40 @@ cc_resolve_stmt:
     movq %rax, AN_VAL(%r12)
 .Lrs_as_rhs:
     movl AN_C0(%r12), %edi
+    call cc_resolve_expr
+    jmp .Lrs_done
+
+.Lrs_idx_assign:
+    movq AN_VAL(%r12), %rcx
+    movl %ecx, %esi
+    shrq $32, %rcx
+    movl %ecx, %edi
+    movl $1, %edx
+    call cc_sym_find_var
+    testl %eax, %eax
+    jns .Lrs_ia_ok
+    movq AN_VAL(%r12), %rcx
+    movl %ecx, %esi
+    shrq $32, %rcx
+    movl %ecx, %edi
+    call cc_sym_find_sarr
+    testl %eax, %eax
+    jns .Lrs_ia_ok
+    movl $109, %edi
+    movl $DIAG_CODE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    movq $-1, AN_VAL(%r12)
+    jmp .Lrs_ia_exprs
+.Lrs_ia_ok:
+    movq %rax, AN_VAL(%r12)
+.Lrs_ia_exprs:
+    movl AN_C0(%r12), %edi
+    call cc_resolve_expr
+    movl AN_C1(%r12), %edi
     call cc_resolve_expr
     jmp .Lrs_done
 
@@ -2757,7 +3384,10 @@ cc_resolve_expr:
     cmpl $NODE_IDENT,  %ecx; je .Lre_ident
     cmpl $NODE_UNARY,  %ecx; je .Lre_unary
     cmpl $NODE_BINARY, %ecx; je .Lre_binary
-    cmpl $NODE_CALL,   %ecx; je .Lre_call
+    cmpl $NODE_CALL,       %ecx; je .Lre_call
+    cmpl $NODE_INDEX,      %ecx; je .Lre_index
+    cmpl $NODE_ARRAY_INIT, %ecx; je .Lre_arr_init
+    cmpl $NODE_ARRAY_FILL, %ecx; je .Lre_unary
     jmp .Lre_done
 
 .Lre_ident:
@@ -2767,6 +3397,13 @@ cc_resolve_expr:
     movl %ecx, %edi
     movl $1, %edx
     call cc_sym_find_var
+    testl %eax, %eax
+    jns .Lre_id_ok
+    movq AN_VAL(%r12), %rcx
+    movl %ecx, %esi
+    shrq $32, %rcx
+    movl %ecx, %edi
+    call cc_sym_find_sarr
     testl %eax, %eax
     jns .Lre_id_ok
     movl $109, %edi
@@ -2824,6 +3461,50 @@ cc_resolve_expr:
     call cc_node_ptr
     movl AN_NEXT(%rax), %ebx
     jmp .Lre_arg_loop
+
+.Lre_index:
+    movq AN_VAL(%r12), %rcx
+    movl %ecx, %esi
+    shrq $32, %rcx
+    movl %ecx, %edi
+    movl $1, %edx
+    call cc_sym_find_var
+    testl %eax, %eax
+    jns .Lre_idx_ok
+    movq AN_VAL(%r12), %rcx
+    movl %ecx, %esi
+    shrq $32, %rcx
+    movl %ecx, %edi
+    call cc_sym_find_sarr
+    testl %eax, %eax
+    jns .Lre_idx_ok
+    movl $109, %edi
+    movl $DIAG_CODE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+    movq $-1, AN_VAL(%r12)
+    jmp .Lre_idx_expr
+.Lre_idx_ok:
+    movq %rax, AN_VAL(%r12)
+.Lre_idx_expr:
+    movl AN_C0(%r12), %edi
+    call cc_resolve_expr
+    jmp .Lre_done
+
+.Lre_arr_init:
+    movl AN_C0(%r12), %ebx
+.Lre_ai_loop:
+    cmpl $-1, %ebx
+    je .Lre_done
+    movl %ebx, %edi
+    call cc_resolve_expr
+    movl %ebx, %edi
+    call cc_node_ptr
+    movl AN_NEXT(%rax), %ebx
+    jmp .Lre_ai_loop
 
 .Lre_done:
     addq $8, %rsp
@@ -2900,12 +3581,15 @@ cc_cur_func_sym: .space 4
 cc_cur_func_id:  .space 4
 cc_func_counter: .space 4
 cc_main_found:   .space 4
+cc_last_arrlen:  .space 4
+cc_sarr_tail:    .space 4
 
 .section .rodata
 tag_code_v1:  .asciz "CODE_v1"
 str_main:     .ascii "main"
-det_exp_type: .asciz "expected i64, u8, bool, or void"
-det_exp_func: .asciz "top-level items must be 'function' declarations"
+det_exp_type: .asciz "expected i64, u8, bool, void, or array[T, N]"
+det_exp_func: .asciz "top-level items must be 'function' or array declarations"
+det_exp_sarr: .asciz "top-level declarations must have type array[T, N]"
 det_exp_expr: .asciz "expected expression"
 
 kw_function: .ascii "function"
@@ -2924,6 +3608,7 @@ kw_i64:      .ascii "i64"
 kw_u8:       .ascii "u8"
 kw_bool:     .ascii "bool"
 kw_void:     .ascii "void"
+kw_array:    .ascii "array"
 
 .align 8
 kw_table:
@@ -2943,6 +3628,7 @@ kw_table:
     .long TOK_U8,       2; .quad kw_u8
     .long TOK_BOOL,     4; .quad kw_bool
     .long TOK_VOID,     4; .quad kw_void
+    .long TOK_ARRAY,    5; .quad kw_array
     .long 0,            0; .quad 0
 
 .section .note.GNU-stack,"",@progbits

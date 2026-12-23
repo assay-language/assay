@@ -21,7 +21,7 @@
 - **Files:** `stage0/ir/ir_lower.s`, `stage0/checkers/memory_checker.s`, `stage0/checkers/verdict_checker.s`, `stage0/backend/codegen_x64.s`, `tests/`
 - **Task:** Lower, audit, and emit `x86_64` instructions for all 6 bitwise ops; add pass/fail tests.
 
-### [ ] Stage 4 — Array Syntax (Frontend & Type Checker)
+### [x] Stage 4 — Array Syntax (Frontend & Type Checker)
 - **Files:** `stage0/frontend/code_checker.s`, `stage0/checkers/type_checker.s`, `stage0/core/diagnostics.s`
 - **Task:** Parse & type-check `array[T, N]`, `[a, b, c]`, `[val; N]`, `arr[i]` read/write, and top-level static arrays outside functions.
 
