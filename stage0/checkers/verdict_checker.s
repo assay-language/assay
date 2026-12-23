@@ -77,6 +77,11 @@
 .equ OP_BNOT,         28
 .equ OP_SHL,          29
 .equ OP_SHR,          30
+.equ OP_ARR_INIT,     31
+.equ OP_ARR_LOAD,     32
+.equ OP_ARR_STORE,    33
+.equ OP_SARR_LOAD,    34
+.equ OP_SARR_STORE,   35
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -241,7 +246,7 @@ verdict_checker_run:
     # Opcode allowlist (E406)
     cmpl $OP_FUNC_BEGIN, %eax
     jb .Lvc_bad_op
-    cmpl $OP_SHR, %eax
+    cmpl $OP_SARR_STORE, %eax
     ja .Lvc_bad_op
 
     # Jump target checks (E402)
@@ -251,15 +256,20 @@ verdict_checker_run:
     je .Lvc_chk_jz
 
     # Slot & type checks
-    cmpl $OP_CONST, %eax;  je .Lvc_chk_dst
-    cmpl $OP_COPY, %eax;   je .Lvc_chk_un
-    cmpl $OP_NEG, %eax;    je .Lvc_chk_num_un
-    cmpl $OP_BNOT, %eax;   je .Lvc_chk_num_un
-    cmpl $OP_NOT, %eax;    je .Lvc_chk_bool_un
-    cmpl $OP_ARG, %eax;    je .Lvc_chk_arg
-    cmpl $OP_CALL, %eax;   je .Lvc_chk_call
-    cmpl $OP_RET, %eax;    je .Lvc_chk_ret_op
-    cmpl $OP_WRITE, %eax;  je .Lvc_chk_write
+    cmpl $OP_CONST,      %eax; je .Lvc_chk_dst
+    cmpl $OP_COPY,       %eax; je .Lvc_chk_un
+    cmpl $OP_NEG,        %eax; je .Lvc_chk_num_un
+    cmpl $OP_BNOT,       %eax; je .Lvc_chk_num_un
+    cmpl $OP_NOT,        %eax; je .Lvc_chk_bool_un
+    cmpl $OP_ARG,        %eax; je .Lvc_chk_arg
+    cmpl $OP_CALL,       %eax; je .Lvc_chk_call
+    cmpl $OP_RET,        %eax; je .Lvc_chk_ret_op
+    cmpl $OP_WRITE,      %eax; je .Lvc_chk_write
+    cmpl $OP_ARR_INIT,   %eax; je .Lvc_chk_arr3
+    cmpl $OP_ARR_STORE,  %eax; je .Lvc_chk_arr3
+    cmpl $OP_ARR_LOAD,   %eax; je .Lvc_chk_arr3
+    cmpl $OP_SARR_LOAD,  %eax; je .Lvc_chk_sarr_ld
+    cmpl $OP_SARR_STORE, %eax; je .Lvc_chk_sarr_st
     cmpl $OP_ADD, %eax
     jb .Lvc_op_next
     cmpl $OP_MOD, %eax
@@ -388,6 +398,53 @@ verdict_checker_run:
 .Lvc_wr_slot:
     movq 16(%rsp), %rcx
     movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    jmp .Lvc_op_next
+
+.Lvc_chk_arr3:
+    call vc_check_elem_type
+    movq 16(%rsp), %rcx
+    cmpq $1, IR_IMM(%rcx)
+    jge .Lvc_arr3_slots
+    call vc_err_bad_arr
+.Lvc_arr3_slots:
+    movq 16(%rsp), %rcx
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    movq 16(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    movq 16(%rsp), %rcx
+    movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    jmp .Lvc_op_next
+
+.Lvc_chk_sarr_ld:
+    call vc_check_elem_type
+    movq 16(%rsp), %rcx
+    cmpq $1, IR_IMM(%rcx)
+    jl .Lvc_sarr_ld_bad
+    cmpl $0, IR_SRC2(%rcx)
+    jge .Lvc_sarr_ld_slots
+.Lvc_sarr_ld_bad:
+    call vc_err_bad_arr
+.Lvc_sarr_ld_slots:
+    movq 16(%rsp), %rcx
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    movq 16(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    jmp .Lvc_op_next
+
+.Lvc_chk_sarr_st:
+    call vc_check_elem_type
+    movq 16(%rsp), %rcx
+    cmpq $1, IR_IMM(%rcx)
+    jl .Lvc_sarr_st_bad
+    cmpl $0, IR_DST(%rcx)
+    jge .Lvc_sarr_st_slots
+.Lvc_sarr_st_bad:
+    call vc_err_bad_arr
+.Lvc_sarr_st_slots:
+    movq 16(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    movq 16(%rsp), %rcx
+    movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
 
 .Lvc_op_next:
     incl %r15d
@@ -481,6 +538,28 @@ vc_err_type:
     xorq %r9, %r9
     jmp diag_add_error
 
+# vc_check_elem_type(rcx = IROp*) -> emits E404 if element type not in {i64, u8, bool}
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+vc_check_elem_type:
+    movl IR_TYPE(%rcx), %eax
+    cmpl $TYPE_I64,  %eax; je .Lvcet_ok
+    cmpl $TYPE_U8,   %eax; je .Lvcet_ok
+    cmpl $TYPE_BOOL, %eax; je .Lvcet_ok
+    jmp vc_err_type
+.Lvcet_ok:
+    ret
+
+# vc_err_bad_arr(rcx = IROp*) -> emits E406 for invalid array length or static array id
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+vc_err_bad_arr:
+    movl $406, %edi
+    movl $DIAG_VERDICT, %esi
+    movl IR_LINE(%rcx), %edx
+    movl $1, %ecx
+    movl $1, %r8d
+    leaq det_bad_arr(%rip), %r9
+    jmp diag_add_error
+
 # ---------------------------------------------------------------------------
 # Internal state & strings
 # ---------------------------------------------------------------------------
@@ -494,5 +573,6 @@ tag_type_v1:  .asciz "TYPE_v1"
 tag_mem_v1:   .asciz "MEM_v1"
 det_bad_op:   .asciz "unknown or disallowed IR opcode"
 det_bad_call: .asciz "call target func_id out of bounds"
+det_bad_arr:  .asciz "invalid array length or static array id"
 
 .section .note.GNU-stack,"",@progbits

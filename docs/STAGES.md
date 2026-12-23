@@ -29,7 +29,7 @@
 - **Files:** `stage0/ir/ir_lower.s`
 - **Task:** Lower local stack arrays, top-level static `.bss` arrays, fill loops, element lists, and `arr[i]` load/store IR ops.
 
-### [ ] Stage 6 — Array Memory & Verdict Checks
+### [x] Stage 6 — Array Memory & Verdict Checks
 - **Files:** `stage0/checkers/memory_checker.s`, `stage0/checkers/verdict_checker.s`
 - **Task:** Account array bytes (`Alloc`/`Used`/`Pad`), reject constant out-of-bounds indices, and audit array IR ops in Final Verdict.
 

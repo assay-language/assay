@@ -35,7 +35,10 @@
 .equ SY_LINE,         32
 .equ SY_COL,          36
 .equ SY_LEN,          40
+.equ SY_ARRLEN,       48
 .equ SYM_FUNC,        4
+.equ SYM_ARRAY,       5
+.equ SYM_STATIC_ARRAY,6
 .equ SYM_FLAG_READ,   1
 
 # FuncEntry offsets (64 B)
@@ -90,6 +93,11 @@
 .equ OP_BNOT,         28
 .equ OP_SHL,          29
 .equ OP_SHR,          30
+.equ OP_ARR_INIT,     31
+.equ OP_ARR_LOAD,     32
+.equ OP_ARR_STORE,    33
+.equ OP_SARR_LOAD,    34
+.equ OP_SARR_STORE,   35
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -187,6 +195,11 @@ memory_checker_run:
     cmpl $OP_RET,        %eax; je .Lmc_ir_ret
     cmpl $OP_WRITE,      %eax; je .Lmc_ir_write
     cmpl $OP_NOT,        %eax; je .Lmc_ir_not
+    cmpl $OP_ARR_INIT,   %eax; je .Lmc_ir_arr_st
+    cmpl $OP_ARR_STORE,  %eax; je .Lmc_ir_arr_st
+    cmpl $OP_ARR_LOAD,   %eax; je .Lmc_ir_arr_ld
+    cmpl $OP_SARR_LOAD,  %eax; je .Lmc_ir_sarr_ld
+    cmpl $OP_SARR_STORE, %eax; je .Lmc_ir_sarr_st
     # Comparisons (OP_EQ..OP_GE): validate dst, src1, src2 and clear dst const
     cmpl $OP_EQ, %eax
     jb .Lmc_ir_next
@@ -437,6 +450,46 @@ memory_checker_run:
 
 .Lmc_ir_write:
     movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    jmp .Lmc_ir_next
+
+.Lmc_ir_arr_st:
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    call mc_check_arr_bounds
+    jmp .Lmc_ir_next
+
+.Lmc_ir_arr_ld:
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    call mc_check_arr_bounds
+    movq 8(%rsp), %rcx
+    movl IR_DST(%rcx), %edi; call mc_slot_clear_const
+    jmp .Lmc_ir_next
+
+.Lmc_ir_sarr_ld:
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    call mc_check_arr_bounds
+    movq 8(%rsp), %rcx
+    movl IR_DST(%rcx), %edi; call mc_slot_clear_const
+    jmp .Lmc_ir_next
+
+.Lmc_ir_sarr_st:
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    call mc_check_arr_bounds
 
 .Lmc_ir_next:
     incl 0(%rsp)
@@ -457,6 +510,8 @@ memory_checker_run:
     leaq sym_buf(%rip), %r14
     addq %rax, %r14
     cmpl $SYM_FUNC, SY_KIND(%r14)
+    je .Lmc_sym_next
+    cmpl $SYM_STATIC_ARRAY, SY_KIND(%r14)
     je .Lmc_sym_next
     movl SY_FUNC(%r14), %eax
     cmpl func_count(%rip), %eax
@@ -481,8 +536,12 @@ memory_checker_run:
     movl SY_TYPE(%r14), %eax
     movl $8, %ecx
     cmpl $TYPE_I64, %eax
-    je .Lmc_add_used
+    je .Lmc_chk_arr_used
     movl $1, %ecx
+.Lmc_chk_arr_used:
+    cmpl $SYM_ARRAY, SY_KIND(%r14)
+    jne .Lmc_add_used
+    imull SY_ARRLEN(%r14), %ecx
 .Lmc_add_used:
     addl %ecx, MR_USED(%r15)
 .Lmc_sym_next:
@@ -718,6 +777,31 @@ mc_find_op_col:
     movl $1, %eax
     ret
 
+# mc_check_arr_bounds(rcx = IROp*) -> emits E305 if src1 is constant and outside [0, imm)
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+mc_check_arr_bounds:
+    pushq %rbx
+    movq %rcx, %rbx
+    movl IR_SRC1(%rbx), %edi
+    call mc_slot_get_const
+    testl %eax, %eax
+    jz .Lmcab_ok
+    testq %rdx, %rdx
+    js .Lmcab_oob
+    cmpq IR_IMM(%rbx), %rdx
+    jl .Lmcab_ok
+.Lmcab_oob:
+    movl $305, %edi
+    movl $DIAG_MEM, %esi
+    movl IR_LINE(%rbx), %edx
+    movl $1, %ecx
+    movl $1, %r8d
+    leaq det_arr_oob(%rip), %r9
+    call diag_add_error
+.Lmcab_ok:
+    popq %rbx
+    ret
+
 # ---------------------------------------------------------------------------
 # Internal state & strings
 # ---------------------------------------------------------------------------
@@ -730,5 +814,6 @@ mc_const_val: .space MAX_TRACK_SLOTS * 8
 .section .rodata
 tag_mem_v1:   .asciz "MEM_v1"
 det_div_zero: .asciz "divisor evaluates to 0 at compile time"
+det_arr_oob:  .asciz "index is outside array bounds [0..N-1]"
 
 .section .note.GNU-stack,"",@progbits
