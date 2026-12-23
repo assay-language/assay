@@ -13,7 +13,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
 - **Goal:** Initialize local `git`, document v0.1 language rules + byte layouts + register contracts, set up pure `as` + `ld` build script and GitHub Actions CI (`ubuntu-latest`).
 - **Done when:** `docs/` and root files are in place, `git` is initialized, and `./build.sh` runs cleanly (ready for `stage0/` sources).
 
-### [ ] Stage 2 — Core Runtime & Error/Verdict UI (`stage0/core/`)
+### [x] Stage 2 — Core Runtime & Error/Verdict UI (`stage0/core/`)
 - **Files:** `io.s`, `memory.s`, `hash.s`, `diagnostics.s`
 - **Goal:**
   - Raw Linux `x86_64` syscalls (`open`, `read`, `write`, `close`, `exit`) + string/decimal/hex writers
