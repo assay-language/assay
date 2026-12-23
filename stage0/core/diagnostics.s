@@ -729,16 +729,53 @@ diag_print_mem_table:
     pushq %r12
     pushq %r13
     pushq %r14
-    subq $8, %rsp                # 4 pushes (32) + 8 + ret (8) = 48 (16-aligned)
+    pushq %r15                   # 5 pushes (40) + ret (8) = 48 (16-aligned)
 
+    # Compute dynamic Function column width: max(12, max(name_len))
+    movl $12, %r15d
+    xorl %ebx, %ebx
+    movl func_count(%rip), %r12d
+.Ldmt_w_loop:
+    cmpl %r12d, %ebx
+    jae .Ldmt_w_done
+    imull $FUNC_SIZE, %ebx, %eax
+    leaq func_buf(%rip), %rcx
+    movl 36(%rcx, %rax, 1), %eax # name_len
+    cmpl %r15d, %eax
+    jbe .Ldmt_w_next
+    movl %eax, %r15d
+.Ldmt_w_next:
+    incl %ebx
+    jmp .Ldmt_w_loop
+.Ldmt_w_done:
+
+    # Header: "\n  Function" + (col_w - 8) spaces + " │ Alloc   │ Used    │ Pad     │ Stack\n"
     movl $FD_OUT, %edi
-    leaq mt_hdr(%rip), %rsi
+    leaq mt_hdr_left(%rip), %rsi
     call io_write_str
+    movl %r15d, %edx
+    subl $8, %edx                # len("Function") = 8
+    movl $FD_OUT, %edi
+    movl $' ', %esi
+    call io_write_repeat
+    movl $FD_OUT, %edi
+    leaq mt_hdr_right(%rip), %rsi
+    call io_write_str
+
+    # Separator: dim "  " + (col_w + 1) "─" + "┼─────────┼─────────┼─────────┼──────────────────────\n"
     movl $FD_OUT, %edi
     leaq ansi_dim(%rip), %rsi
     call io_write_str
     movl $FD_OUT, %edi
-    leaq mt_sep(%rip), %rsi
+    leaq str_2sp(%rip), %rsi
+    call io_write_str
+    movl $FD_OUT, %edi
+    leaq box_h(%rip), %rsi
+    movl %r15d, %edx
+    incl %edx
+    call .Lwrite_utf8_repeat
+    movl $FD_OUT, %edi
+    leaq mt_sep_right(%rip), %rsi
     call io_write_str
     movl $FD_OUT, %edi
     leaq ansi_reset(%rip), %rsi
@@ -756,7 +793,7 @@ diag_print_mem_table:
     leaq mem_report_buf(%rip), %r14
     addq %rax, %r14
 
-    # Function name (padded to 12 chars)
+    # Function name (padded dynamically to col_w = %r15d)
     movl $FD_OUT, %edi
     leaq str_2sp(%rip), %rsi
     call io_write_str
@@ -766,7 +803,7 @@ diag_print_mem_table:
     addq %rax, %rsi
     movl $FD_OUT, %edi
     call io_write_bytes
-    movl $12, %edx
+    movl %r15d, %edx
     subl 36(%r13), %edx
     jle .Ldmt_c1
     movl $FD_OUT, %edi
@@ -832,7 +869,7 @@ diag_print_mem_table:
     movl $FD_OUT, %edi
     movl $'\n', %esi
     call io_write_char
-    addq $8, %rsp
+    popq %r15
     popq %r14
     popq %r13
     popq %r12
@@ -1291,9 +1328,10 @@ sname_type:    .asciz "TYPE CHECKER"
 sname_mem:     .asciz "MEMORY CHECKER"
 sname_verdict: .asciz "FINAL VERDICT"
 
-# Memory table strings
-mt_hdr:       .asciz "\n  Function     │ Alloc   │ Used    │ Pad     │ Stack\n"
-mt_sep:       .asciz "  ─────────────┼─────────┼─────────┼─────────┼──────────────────────\n"
+# Memory table strings (Function column width is computed dynamically)
+mt_hdr_left:  .asciz "\n  Function"
+mt_hdr_right: .asciz " │ Alloc   │ Used    │ Pad     │ Stack\n"
+mt_sep_right: .asciz "┼─────────┼─────────┼─────────┼──────────────────────\n"
 mt_bounded:   .asciz "BOUNDED"
 mt_unbounded: .asciz "UNBOUNDED (recursion)"
 
