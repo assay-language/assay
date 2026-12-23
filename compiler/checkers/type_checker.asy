@@ -9,7 +9,6 @@ function ty_set(id: i64, ty: i64, is_cvar: i64, is_cexpr: i64, cval: i64): void 
     type_buf[b + 1] = is_cvar;
     type_buf[b + 2] = is_cexpr;
     type_buf[b + 3] = cval;
-    ast_set_type(id, ty);
     return;
 }
 

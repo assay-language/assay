@@ -71,7 +71,7 @@
 ### [x] Stage 16 — `compiler/ir/ir_lower.asy`
 - **Task:** Port flat 32-byte IR lowering (short-circuit `&&`/`||`, arrays, bitwise, syscalls) and `--dump-ir`.
 
-### [ ] Stage 17 — `compiler/checkers/memory_checker.asy` & `verdict_checker.asy`
+### [x] Stage 17 — `compiler/checkers/memory_checker.asy` & `verdict_checker.asy`
 - **Task:** Port `Alloc`/`Used`/`Pad`, `W301`, const div/mod `0`, array bounds, Floyd-Warshall recursion, `ID₃`, independent IR audit, and `--test-tamper-ir`.
 
 ### [ ] Stage 18 — `compiler/backend/codegen_x64.asy` & `compiler/main.asy`
