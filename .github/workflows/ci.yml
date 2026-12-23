@@ -1,0 +1,29 @@
+name: Assay CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check toolchain
+        run: |
+          as --version | head -n 1
+          ld --version | head -n 1
+          readelf --version | head -n 1
+
+      - name: Verify folder layout (max 5 files per folder)
+        run: |
+          chmod +x build.sh
+          ./build.sh check-layout
+
+      - name: Build Stage-0 compiler
+        run: ./build.sh build
+
+      - name: Run test suite
+        run: ./build.sh test

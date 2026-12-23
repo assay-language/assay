@@ -1,0 +1,11 @@
+# Build outputs (binaries, object files, generated assembly)
+build/
+*.o
+*.out
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

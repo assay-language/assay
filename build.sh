@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Assay Stage-0 build & test script (Linux x86_64 — pure GNU as + ld, zero libc)
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_DIR="$ROOT_DIR/build"
+STAGE0_DIR="$ROOT_DIR/stage0"
+BIN="$BUILD_DIR/assay0"
+MAX_FILES_PER_DIR=5
+
+cmd="${1:-build}"
+
+check_layout() {
+    local failed=0
+    while IFS= read -r -d '' dir; do
+        local count
+        count="$(find "$dir" -maxdepth 1 -type f | wc -l | tr -d ' ')"
+        if [ "$count" -gt "$MAX_FILES_PER_DIR" ]; then
+            echo "LAYOUT ERROR: $dir has $count files (max $MAX_FILES_PER_DIR)" >&2
+            failed=1
+        fi
+    done < <(find "$ROOT_DIR" \
+        \( -path "$ROOT_DIR/.git" -o -path "$BUILD_DIR" \) -prune -o \
+        -type d -print0)
+
+    if [ "$failed" -ne 0 ]; then
+        exit 1
+    fi
+    echo "layout ok (every folder has <= $MAX_FILES_PER_DIR files)"
+}
+
+build_stage0() {
+    if [ ! -d "$STAGE0_DIR" ]; then
+        echo "stage0/ not created yet (nothing to assemble)."
+        return 0
+    fi
+
+    mapfile -t sources < <(find "$STAGE0_DIR" -type f -name '*.s' | sort)
+    if [ "${#sources[@]}" -eq 0 ]; then
+        echo "No .s files found in stage0/ yet (nothing to assemble)."
+        return 0
+    fi
+
+    mkdir -p "$BUILD_DIR/obj"
+    local objects=()
+    for src in "${sources[@]}"; do
+        local rel obj
+        rel="${src#"$STAGE0_DIR/"}"
+        obj="$BUILD_DIR/obj/${rel%.s}.o"
+        mkdir -p "$(dirname "$obj")"
+        echo "  AS  stage0/$rel"
+        as --64 -o "$obj" "$src"
+        objects+=("$obj")
+    done
+
+    echo "  LD  build/assay0"
+    ld -o "$BIN" "${objects[@]}"
+
+    # Verify zero dynamic / libc dependencies
+    if readelf -d "$BIN" 2>/dev/null | grep -q 'NEEDED'; then
+        echo "ERROR: build/assay0 must have zero dynamic library dependencies!" >&2
+        exit 1
+    fi
+    echo "build ok: $BIN (static, zero libc)"
+}
+
+run_one_pass() {
+    local src="$1"
+    local name asm bin out exp_rc exp_out rc got_out
+    name="$(basename "$src" .asy)"
+    asm="$BUILD_DIR/tests/${name}.s"
+    bin="$BUILD_DIR/tests/${name}"
+    mkdir -p "$BUILD_DIR/tests"
+
+    set +e
+    "$BIN" "$src" "$asm" >/dev/null
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ]; then
+        echo "  FAIL  pass/$name (compiler exited $rc, expected 0)"
+        return 1
+    fi
+
+    as --64 -o "${bin}.o" "$asm"
+    ld -o "$bin" "${bin}.o"
+
+    if readelf -d "$bin" 2>/dev/null | grep -q 'NEEDED'; then
+        echo "  FAIL  pass/$name (user binary has dynamic library dependency)"
+        return 1
+    fi
+
+    exp_rc="$(sed -n 's|^// EXPECT_EXIT:[[:space:]]*\([0-9]*\).*|\1|p' "$src" | head -n 1)"
+    exp_rc="${exp_rc:-0}"
+
+    set +e
+    got_out="$("$bin")"
+    rc=$?
+    set -e
+    if [ "$rc" -ne "$exp_rc" ]; then
+        echo "  FAIL  pass/$name (runtime exit $rc, expected $exp_rc)"
+        return 1
+    fi
+
+    exp_out="$(sed -n 's|^// EXPECT_OUT:[[:space:]]*\(.*\)|\1|p' "$src" | paste -sd $'\n' - || true)"
+    if [ -n "$exp_out" ] && [ "$got_out" != "$exp_out" ]; then
+        echo "  FAIL  pass/$name (stdout mismatch)"
+        echo "    expected: $exp_out"
+        echo "    got:      $got_out"
+        return 1
+    fi
+
+    echo "  PASS  pass/$name (exit $rc)"
+    return 0
+}
+
+run_one_fail() {
+    local src="$1"
+    local exp_rc="$2"
+    local extra_flag="${3:-}"
+    local rel name asm rc
+    rel="${src#"$ROOT_DIR/tests/"}"
+    name="$(basename "$src" .asy)"
+    asm="$BUILD_DIR/tests/fail_${name}.s"
+    mkdir -p "$BUILD_DIR/tests"
+    rm -f "$asm"
+
+    set +e
+    if [ -n "$extra_flag" ]; then
+        "$BIN" "$src" "$asm" "$extra_flag" >/dev/null
+    else
+        "$BIN" "$src" "$asm" >/dev/null
+    fi
+    rc=$?
+    set -e
+
+    if [ "$rc" -ne "$exp_rc" ]; then
+        echo "  FAIL  $rel (compiler exited $rc, expected $exp_rc)"
+        return 1
+    fi
+    if [ -f "$asm" ]; then
+        echo "  FAIL  $rel (output file was written despite rejection!)"
+        return 1
+    fi
+
+    echo "  PASS  $rel (rejected with exit $rc, no output emitted)"
+    return 0
+}
+
+run_tests() {
+    if [ ! -x "$BIN" ]; then
+        echo "build/assay0 not built yet — skipping tests."
+        return 0
+    fi
+
+    local failed=0
+    local f
+
+    if [ -d "$ROOT_DIR/tests/pass" ]; then
+        for f in "$ROOT_DIR/tests/pass"/*.asy; do
+            [ -e "$f" ] || continue
+            run_one_pass "$f" || failed=1
+        done
+    fi
+
+    for pair in "fail_code:2" "fail_type:3" "fail_memory:4"; do
+        local dir="${pair%%:*}"
+        local exp="${pair##*:}"
+        if [ -d "$ROOT_DIR/tests/$dir" ]; then
+            for f in "$ROOT_DIR/tests/$dir"/*.asy; do
+                [ -e "$f" ] || continue
+                run_one_fail "$f" "$exp" || failed=1
+            done
+        fi
+    done
+
+    if [ -d "$ROOT_DIR/tests/fail_verdict" ]; then
+        for f in "$ROOT_DIR/tests/fail_verdict"/*.asy; do
+            [ -e "$f" ] || continue
+            run_one_fail "$f" 5 "--test-tamper-ir" || failed=1
+        done
+    fi
+
+    if [ "$failed" -ne 0 ]; then
+        echo "TESTS FAILED" >&2
+        exit 1
+    fi
+    echo "all tests passed"
+}
+
+case "$cmd" in
+    build)
+        build_stage0
+        ;;
+    test)
+        run_tests
+        ;;
+    check-layout)
+        check_layout
+        ;;
+    clean)
+        rm -rf "$BUILD_DIR"
+        echo "cleaned build/"
+        ;;
+    *)
+        echo "Usage: ./build.sh [build|test|check-layout|clean]" >&2
+        exit 1
+        ;;
+esac
