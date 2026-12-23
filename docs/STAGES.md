@@ -68,7 +68,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
   - Always print the Final Verdict Box (`APPROVED` / `REJECTED`), exit code `5` on reject
 - **Done when:** Valid programs print `APPROVED`, and `--test-tamper-ir` prints `E4xx` + `REJECTED` (exit `5`).
 
-### [ ] Stage 8 — Codegen & Compiler Entry Point (`stage0/backend/codegen_x64.s`, `stage0/main.s`)
+### [x] Stage 8 — Codegen & Compiler Entry Point (`stage0/backend/codegen_x64.s`, `stage0/main.s`)
 - **Files:** `stage0/backend/codegen_x64.s`, `stage0/main.s`
 - **Goal:**
   - Translate approved IR → readable Linux `x86_64` AT&T `.s` file (refuses to emit unless `verdict_ok == 1`)
