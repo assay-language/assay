@@ -18,6 +18,11 @@
 #   OP_CALL:       dst = slot (or -1 if void), src1 = callee_func_id, src2 = arg_count, type = ret TYPE_*
 #   OP_RET:        src1 = slot (or -1 if void), type = ret TYPE_*
 #   OP_WRITE:      src1 = slot, type = TYPE_I64
+#   OP_ARR_INIT:   dst = base_slot, src1 = idx_slot, src2 = val_slot, imm = len, type = elem TYPE_*
+#   OP_ARR_LOAD:   dst = slot, src1 = idx_slot, src2 = base_slot, imm = len, type = elem TYPE_*
+#   OP_ARR_STORE:  dst = base_slot, src1 = idx_slot, src2 = val_slot, imm = len, type = elem TYPE_*
+#   OP_SARR_LOAD:  dst = slot, src1 = idx_slot, src2 = sarr_id, imm = len, type = elem TYPE_*
+#   OP_SARR_STORE: dst = sarr_id, src1 = idx_slot, src2 = val_slot, imm = len, type = elem TYPE_*
 
 .section .text
 
@@ -71,13 +76,18 @@
 .equ NODE_CONTINUE,   10
 .equ NODE_RETURN,     11
 .equ NODE_WRITE,      12
-.equ NODE_CALL_STMT,  13
-.equ NODE_INT,        20
-.equ NODE_BOOL,       21
-.equ NODE_IDENT,      22
-.equ NODE_UNARY,      23
-.equ NODE_BINARY,     24
-.equ NODE_CALL,       25
+.equ NODE_CALL_STMT,    13
+.equ NODE_STATIC_ARRAY, 14
+.equ NODE_INDEX_ASSIGN, 15
+.equ NODE_INT,          20
+.equ NODE_BOOL,         21
+.equ NODE_IDENT,        22
+.equ NODE_UNARY,        23
+.equ NODE_BINARY,       24
+.equ NODE_CALL,         25
+.equ NODE_INDEX,        26
+.equ NODE_ARRAY_INIT,   27
+.equ NODE_ARRAY_FILL,   28
 
 # Token operator kinds
 .equ TOK_PLUS,        48
@@ -109,7 +119,10 @@
 .equ SY_FLAGS,        20
 .equ SY_NOFF,         24
 .equ SY_NLEN,         28
+.equ SY_ARRLEN,       48
 .equ SYM_FLAG_READ,   1
+.equ SYM_ARRAY,       5
+.equ SYM_STATIC_ARRAY,6
 
 # TypeEntry offsets (32 B)
 .equ TE_TYPE,         0
@@ -167,6 +180,11 @@
 .equ OP_BNOT,         28
 .equ OP_SHL,          29
 .equ OP_SHR,          30
+.equ OP_ARR_INIT,     31
+.equ OP_ARR_LOAD,     32
+.equ OP_ARR_STORE,    33
+.equ OP_SARR_LOAD,    34
+.equ OP_SARR_STORE,   35
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -373,6 +391,12 @@ il_lower_func:
     call il_emit
     addq $16, %rsp
 
+    # If lowering main(), emit static array initializers (skipping [0; N] already in .bss)
+    cmpl main_func_id(%rip), %r13d
+    jne .Llf_body
+    call il_lower_static_arrays
+
+.Llf_body:
     # Lower function body block
     movl AN_C1(%r12), %edi
     cmpl $-1, %edi
@@ -496,19 +520,22 @@ il_lower_stmt:
     movq %rax, %r12
     movl AN_KIND(%r12), %ecx
 
-    cmpl $NODE_VAR_DECL,  %ecx; je .Lls_vardecl
-    cmpl $NODE_ASSIGN,    %ecx; je .Lls_assign
-    cmpl $NODE_IF,        %ecx; je .Lls_if
-    cmpl $NODE_WHILE,     %ecx; je .Lls_while
-    cmpl $NODE_BREAK,     %ecx; je .Lls_break
-    cmpl $NODE_CONTINUE,  %ecx; je .Lls_continue
-    cmpl $NODE_RETURN,    %ecx; je .Lls_return
-    cmpl $NODE_WRITE,     %ecx; je .Lls_write
-    cmpl $NODE_CALL_STMT, %ecx; je .Lls_call_stmt
-    cmpl $NODE_BLOCK,     %ecx; je .Lls_block
+    cmpl $NODE_VAR_DECL,     %ecx; je .Lls_vardecl
+    cmpl $NODE_ASSIGN,       %ecx; je .Lls_assign
+    cmpl $NODE_INDEX_ASSIGN, %ecx; je .Lls_idx_assign
+    cmpl $NODE_IF,           %ecx; je .Lls_if
+    cmpl $NODE_WHILE,        %ecx; je .Lls_while
+    cmpl $NODE_BREAK,        %ecx; je .Lls_break
+    cmpl $NODE_CONTINUE,     %ecx; je .Lls_continue
+    cmpl $NODE_RETURN,       %ecx; je .Lls_return
+    cmpl $NODE_WRITE,        %ecx; je .Lls_write
+    cmpl $NODE_CALL_STMT,    %ecx; je .Lls_call_stmt
+    cmpl $NODE_BLOCK,        %ecx; je .Lls_block
     jmp .Lls_done
 
 .Lls_vardecl:
+    cmpl $0, AN_EXTRA(%r12)
+    jne .Lls_vd_array
     # Lower initializer expression first
     movl AN_C0(%r12), %edi
     call il_lower_expr
@@ -532,6 +559,24 @@ il_lower_stmt:
     addq $16, %rsp
     jmp .Lls_done
 
+.Lls_vd_array:
+    # Reserve N contiguous 8-byte slots starting at base_slot
+    movl il_slot_cnt(%rip), %r14d
+    movl AN_EXTRA(%r12), %eax
+    addl %eax, il_slot_cnt(%rip)
+    movl AN_VAL(%r12), %edi
+    call il_sym_ptr
+    movl %r14d, SY_SLOT(%rax)
+    # Call il_lower_arr_init(edi=op, esi=elem_type, edx=base_slot, ecx=init_node, r8d=arrlen, r9d=line)
+    movl $OP_ARR_INIT, %edi
+    movl AN_TYPE(%r12), %esi
+    movl %r14d, %edx
+    movl AN_C0(%r12), %ecx
+    movl AN_EXTRA(%r12), %r8d
+    movl AN_LINE(%r12), %r9d
+    call il_lower_arr_init
+    jmp .Lls_done
+
 .Lls_assign:
     movl AN_C0(%r12), %edi
     call il_lower_expr
@@ -547,6 +592,35 @@ il_lower_stmt:
     movl AN_LINE(%r12), %r9d
     subq $16, %rsp
     movq $0, 0(%rsp)
+    call il_emit
+    addq $16, %rsp
+    jmp .Lls_done
+
+.Lls_idx_assign:
+    movl AN_C0(%r12), %edi
+    call il_lower_expr
+    movl %eax, %r13d             # idx_slot
+    movl AN_C1(%r12), %edi
+    call il_lower_expr
+    movl %eax, %r14d             # val_slot
+    movl AN_VAL(%r12), %edi
+    call il_sym_ptr
+    movl SY_KIND(%rax), %r15d
+    movl SY_TYPE(%rax), %esi     # elem_type
+    movl SY_SLOT(%rax), %edx     # base_slot or sarr_id
+    movl SY_ARRLEN(%rax), %eax
+    movq %rax, 0(%rsp)           # arrlen
+    movl $OP_ARR_STORE, %edi
+    cmpl $SYM_STATIC_ARRAY, %r15d
+    jne .Lls_ia_emit
+    movl $OP_SARR_STORE, %edi
+.Lls_ia_emit:
+    movl %r13d, %ecx             # src1 = idx_slot
+    movl %r14d, %r8d             # src2 = val_slot
+    movl AN_LINE(%r12), %r9d
+    movq 0(%rsp), %rax           # imm = arrlen
+    subq $16, %rsp
+    movq %rax, 0(%rsp)
     call il_emit
     addq $16, %rsp
     jmp .Lls_done
@@ -792,6 +866,200 @@ il_lower_stmt:
     popq %rbx
     ret
 
+# il_lower_arr_init(edi=op, esi=elem_type, edx=base_or_id, ecx=init_node, r8d=arrlen, r9d=line)
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+il_lower_arr_init:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    subq $40, %rsp               # 6 pushes (48) + 40 + ret (8) = 96 (16-aligned)
+
+    movl %edi, 0(%rsp)           # op (OP_ARR_INIT or OP_SARR_STORE)
+    movl %esi, 4(%rsp)           # elem_type
+    movl %edx, 8(%rsp)           # base_slot or sarr_id
+    movl %r8d, 12(%rsp)          # arrlen
+    movl %r9d, 16(%rsp)          # line
+    movl %ecx, %ebx              # init_node idx
+    cmpl $-1, %ebx
+    je .Llai_done
+    movl %ebx, %edi
+    call il_node_ptr
+    movq %rax, %r12
+    cmpl $NODE_ARRAY_FILL, AN_KIND(%r12)
+    je .Llai_fill
+
+    # Element list: [e0, e1, ..., e_{N-1}]
+    movl AN_C0(%r12), %r13d      # cur elem node idx
+    xorl %r14d, %r14d            # cur elem index i = 0
+.Llai_list_loop:
+    cmpl $-1, %r13d
+    je .Llai_done
+    cmpl $0, il_overflow(%rip)
+    jne .Llai_done
+    movl %r13d, %edi
+    call il_lower_expr
+    movl %eax, %r15d             # val_slot
+    call il_new_slot
+    movl %eax, %ebp              # idx_slot
+    movl $OP_CONST, %edi
+    movl $TYPE_I64, %esi
+    movl %ebp, %edx
+    xorl %ecx, %ecx
+    xorl %r8d, %r8d
+    movl 16(%rsp), %r9d
+    movl %r14d, %eax
+    subq $16, %rsp
+    movq %rax, 0(%rsp)           # imm = i (zero-extended)
+    call il_emit
+    addq $16, %rsp
+
+    movl 0(%rsp), %edi           # op
+    movl 4(%rsp), %esi           # elem_type
+    movl 8(%rsp), %edx           # base_slot or sarr_id
+    movl %ebp, %ecx              # src1 = idx_slot
+    movl %r15d, %r8d             # src2 = val_slot
+    movl 16(%rsp), %r9d          # line
+    movl 12(%rsp), %eax          # arrlen
+    subq $16, %rsp
+    movq %rax, 0(%rsp)           # imm = arrlen
+    call il_emit
+    addq $16, %rsp
+
+    incl %r14d
+    movl %r13d, %edi
+    call il_node_ptr
+    movl AN_NEXT(%rax), %r13d
+    jmp .Llai_list_loop
+
+.Llai_fill:
+    # Fill loop: [val; N]
+    movl AN_C0(%r12), %edi
+    call il_lower_expr
+    movl %eax, %r15d             # val_slot
+    call il_new_slot
+    movl %eax, 20(%rsp)          # idx_slot
+    call il_new_slot
+    movl %eax, 24(%rsp)          # len_slot
+    call il_new_slot
+    movl %eax, 28(%rsp)          # one_slot
+    call il_new_slot
+    movl %eax, %ebp              # cond_slot
+    call il_new_label
+    movl %eax, 32(%rsp)          # L_loop
+    call il_new_label
+    movl %eax, 36(%rsp)          # L_end
+
+    # idx_slot <- 0
+    movl $OP_CONST, %edi; movl $TYPE_I64, %esi; movl 20(%rsp), %edx
+    xorl %ecx, %ecx; xorl %r8d, %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $0, 0(%rsp); call il_emit; addq $16, %rsp
+    # len_slot <- N
+    movl $OP_CONST, %edi; movl $TYPE_I64, %esi; movl 24(%rsp), %edx
+    xorl %ecx, %ecx; xorl %r8d, %r8d; movl 16(%rsp), %r9d
+    movl 12(%rsp), %eax
+    subq $16, %rsp; movq %rax, 0(%rsp); call il_emit; addq $16, %rsp
+    # one_slot <- 1
+    movl $OP_CONST, %edi; movl $TYPE_I64, %esi; movl 28(%rsp), %edx
+    xorl %ecx, %ecx; xorl %r8d, %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $1, 0(%rsp); call il_emit; addq $16, %rsp
+    # L_loop:
+    movl $OP_LABEL, %edi; movl $TYPE_VOID, %esi; movl 32(%rsp), %edx
+    xorl %ecx, %ecx; xorl %r8d, %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $0, 0(%rsp); call il_emit; addq $16, %rsp
+    # cond_slot <- idx_slot < len_slot
+    movl $OP_LT, %edi; movl $TYPE_BOOL, %esi; movl %ebp, %edx
+    movl 20(%rsp), %ecx; movl 24(%rsp), %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $0, 0(%rsp); call il_emit; addq $16, %rsp
+    # JZ cond_slot -> L_end
+    movl $OP_JZ, %edi; movl $TYPE_BOOL, %esi; movl 36(%rsp), %edx
+    movl %ebp, %ecx; xorl %r8d, %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $0, 0(%rsp); call il_emit; addq $16, %rsp
+    # op dst=base_or_id, src1=idx_slot, src2=val_slot, imm=arrlen
+    movl 0(%rsp), %edi; movl 4(%rsp), %esi; movl 8(%rsp), %edx
+    movl 20(%rsp), %ecx; movl %r15d, %r8d; movl 16(%rsp), %r9d
+    movl 12(%rsp), %eax
+    subq $16, %rsp; movq %rax, 0(%rsp); call il_emit; addq $16, %rsp
+    # idx_slot <- idx_slot + one_slot
+    movl $OP_ADD, %edi; movl $TYPE_I64, %esi; movl 20(%rsp), %edx
+    movl 20(%rsp), %ecx; movl 28(%rsp), %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $0, 0(%rsp); call il_emit; addq $16, %rsp
+    # JMP L_loop
+    movl $OP_JMP, %edi; movl $TYPE_VOID, %esi; movl 32(%rsp), %edx
+    xorl %ecx, %ecx; xorl %r8d, %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $0, 0(%rsp); call il_emit; addq $16, %rsp
+    # L_end:
+    movl $OP_LABEL, %edi; movl $TYPE_VOID, %esi; movl 36(%rsp), %edx
+    xorl %ecx, %ecx; xorl %r8d, %r8d; movl 16(%rsp), %r9d
+    subq $16, %rsp; movq $0, 0(%rsp); call il_emit; addq $16, %rsp
+
+.Llai_done:
+    addq $40, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    ret
+
+# il_lower_static_arrays() -> emits OP_SARR_STORE init for non-zero static arrays in main
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+il_lower_static_arrays:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    movl ast_root(%rip), %edi
+    cmpl $-1, %edi
+    je .Llsa_done
+    call il_node_ptr
+    movl AN_C1(%rax), %ebx       # first NODE_STATIC_ARRAY
+.Llsa_loop:
+    cmpl $-1, %ebx
+    je .Llsa_done
+    cmpl $0, il_overflow(%rip)
+    jne .Llsa_done
+    movl %ebx, %edi
+    call il_node_ptr
+    movq %rax, %r12
+    # Skip [0; N] — .bss is already zero-initialized by the OS!
+    movl AN_C0(%r12), %edi
+    cmpl $-1, %edi
+    je .Llsa_next
+    call il_node_ptr
+    cmpl $NODE_ARRAY_FILL, AN_KIND(%rax)
+    jne .Llsa_emit
+    movl AN_C0(%rax), %edi
+    call il_node_ptr
+    movl AN_KIND(%rax), %ecx
+    cmpl $NODE_INT, %ecx
+    je .Llsa_chk0
+    cmpl $NODE_BOOL, %ecx
+    jne .Llsa_emit
+.Llsa_chk0:
+    cmpq $0, AN_VAL(%rax)
+    je .Llsa_next
+.Llsa_emit:
+    movl AN_VAL(%r12), %edi
+    call il_sym_ptr
+    movl SY_SLOT(%rax), %edx     # sarr_id
+    movl $OP_SARR_STORE, %edi
+    movl AN_TYPE(%r12), %esi     # elem_type
+    movl AN_C0(%r12), %ecx       # init_node
+    movl AN_EXTRA(%r12), %r8d    # arrlen
+    movl AN_LINE(%r12), %r9d     # line
+    call il_lower_arr_init
+.Llsa_next:
+    movl AN_NEXT(%r12), %ebx
+    jmp .Llsa_loop
+.Llsa_done:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
 # ---------------------------------------------------------------------------
 # Expression lowering -> eax = result slot id (or -1 for void call stmt)
 # ---------------------------------------------------------------------------
@@ -818,6 +1086,7 @@ il_lower_expr:
     cmpl $NODE_UNARY,  %ecx; je .Lle_unary
     cmpl $NODE_BINARY, %ecx; je .Lle_binary
     cmpl $NODE_CALL,   %ecx; je .Lle_call
+    cmpl $NODE_INDEX,  %ecx; je .Lle_index
     movl $-1, %eax
     jmp .Lle_done
 
@@ -844,6 +1113,38 @@ il_lower_expr:
     # Mark symbol as READ (used by memory_checker for W301 & used_bytes!)
     orl $SYM_FLAG_READ, SY_FLAGS(%rax)
     movl SY_SLOT(%rax), %eax
+    jmp .Lle_done
+
+.Lle_index:
+    movl AN_C0(%r12), %edi
+    call il_lower_expr
+    movl %eax, %r13d             # idx_slot
+    movl AN_VAL(%r12), %edi
+    call il_sym_ptr
+    orl $SYM_FLAG_READ, SY_FLAGS(%rax)
+    movl SY_KIND(%rax), %r14d
+    movl SY_TYPE(%rax), %ebp     # elem_type
+    movl SY_SLOT(%rax), %r15d    # base_slot or sarr_id
+    movl SY_ARRLEN(%rax), %eax
+    movq %rax, 0(%rsp)           # arrlen (zero-extended to 64-bit)
+    call il_new_slot
+    movl %eax, 8(%rsp)           # dst_slot
+    movl $OP_ARR_LOAD, %edi
+    cmpl $SYM_STATIC_ARRAY, %r14d
+    jne .Lle_idx_emit
+    movl $OP_SARR_LOAD, %edi
+.Lle_idx_emit:
+    movl %ebp, %esi
+    movl 8(%rsp), %edx           # dst_slot
+    movl %r13d, %ecx             # src1 = idx_slot
+    movl %r15d, %r8d             # src2 = base_slot or sarr_id
+    movl AN_LINE(%r12), %r9d
+    movq 0(%rsp), %rax           # imm = arrlen
+    subq $16, %rsp
+    movq %rax, 0(%rsp)
+    call il_emit
+    addq $16, %rsp
+    movl 8(%rsp), %eax
     jmp .Lle_done
 
 .Lle_unary:
@@ -1224,12 +1525,51 @@ ir_dump:
     cmpl $OP_NEG, %eax;        je .Lid_un
     cmpl $OP_NOT, %eax;        je .Lid_un
     cmpl $OP_BNOT, %eax;       je .Lid_un
+    cmpl $OP_ARR_LOAD, %eax;   je .Lid_arr_ld
+    cmpl $OP_ARR_INIT, %eax;   je .Lid_arr_st
+    cmpl $OP_ARR_STORE, %eax;  je .Lid_arr_st
+    cmpl $OP_SARR_LOAD, %eax;  je .Lid_sarr_ld
+    cmpl $OP_SARR_STORE, %eax; je .Lid_sarr_st
     # Binary: tDST = tSRC1, tSRC2
     movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
     movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
     movl $FD_OUT, %edi; leaq dump_eq(%rip), %rsi; call io_write_str
     movl $FD_OUT, %edi; movl IR_SRC1(%r13), %esi; call io_write_u64
     movl $FD_OUT, %edi; leaq dump_cm(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC2(%r13), %esi; call io_write_u64
+    jmp .Lid_nl
+.Lid_arr_ld:
+    movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
+    movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_eq(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC2(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_lb_t(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC1(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; movl $']', %esi; call io_write_char
+    jmp .Lid_nl
+.Lid_arr_st:
+    movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
+    movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_lb_t(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC1(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_rb_eq(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC2(%r13), %esi; call io_write_u64
+    jmp .Lid_nl
+.Lid_sarr_ld:
+    movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
+    movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_eq_s(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC2(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_lb_t(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC1(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; movl $']', %esi; call io_write_char
+    jmp .Lid_nl
+.Lid_sarr_st:
+    movl $FD_OUT, %edi; leaq dump_sid(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_lb_t(%rip), %rsi; call io_write_str
+    movl $FD_OUT, %edi; movl IR_SRC1(%r13), %esi; call io_write_u64
+    movl $FD_OUT, %edi; leaq dump_rb_eq(%rip), %rsi; call io_write_str
     movl $FD_OUT, %edi; movl IR_SRC2(%r13), %esi; call io_write_u64
     jmp .Lid_nl
 .Lid_un:
@@ -1299,7 +1639,7 @@ ir_dump:
 
 .Lid_op_name:
     cmpl $1,  %edi; jl .Lon_bad
-    cmpl $30, %edi; ja .Lon_bad
+    cmpl $35, %edi; ja .Lon_bad
     decl %edi
     leaq op_names(%rip), %rax
     movq (%rax, %rdi, 8), %rax
@@ -1324,18 +1664,22 @@ il_break_stk: .space MAX_LOOP_DEPTH * 4
 il_cont_stk:  .space MAX_LOOP_DEPTH * 4
 
 .section .rodata
-dump_hdr:  .asciz "\n--- ASSAY FLAT IR ---\n"
-dump_sep:  .asciz " | "
-dump_sp:   .asciz " "
-dump_eq:   .asciz " <- t"
-dump_ceq:  .asciz " <- "
-dump_cm:   .asciz ", t"
-dump_to_l: .asciz " -> L"
-dump_fid:  .asciz "fn#"
-dump_sl:   .asciz " slots="
-dump_fr:   .asciz " frame="
-dump_argc: .asciz " argc="
-dump_dst:  .asciz " -> slot="
+dump_hdr:   .asciz "\n--- ASSAY FLAT IR ---\n"
+dump_sep:   .asciz " | "
+dump_sp:    .asciz " "
+dump_eq:    .asciz " <- t"
+dump_eq_s:  .asciz " <- S#"
+dump_sid:   .asciz "S#"
+dump_lb_t:  .asciz "[t"
+dump_rb_eq: .asciz "] <- t"
+dump_ceq:   .asciz " <- "
+dump_cm:    .asciz ", t"
+dump_to_l:  .asciz " -> L"
+dump_fid:   .asciz "fn#"
+dump_sl:    .asciz " slots="
+dump_fr:    .asciz " frame="
+dump_argc:  .asciz " argc="
+dump_dst:   .asciz " -> slot="
 
 on_01: .asciz "FUNC_BEGIN"
 on_02: .asciz "FUNC_END  "
@@ -1367,6 +1711,11 @@ on_27: .asciz "BXOR      "
 on_28: .asciz "BNOT      "
 on_29: .asciz "SHL       "
 on_30: .asciz "SHR       "
+on_31: .asciz "ARR_INIT  "
+on_32: .asciz "ARR_LOAD  "
+on_33: .asciz "ARR_STORE "
+on_34: .asciz "SARR_LOAD "
+on_35: .asciz "SARR_STORE"
 on_bad:.asciz "INVALID   "
 
 .align 8
@@ -1374,6 +1723,7 @@ op_names:
     .quad on_01, on_02, on_03, on_04, on_05, on_06, on_07, on_08
     .quad on_09, on_10, on_11, on_12, on_13, on_14, on_15, on_16
     .quad on_17, on_18, on_19, on_20, on_21, on_22, on_23, on_24
-    .quad on_25, on_26, on_27, on_28, on_29, on_30
+    .quad on_25, on_26, on_27, on_28, on_29, on_30, on_31, on_32
+    .quad on_33, on_34, on_35
 
 .section .note.GNU-stack,"",@progbits

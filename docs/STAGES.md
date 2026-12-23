@@ -25,7 +25,7 @@
 - **Files:** `stage0/frontend/code_checker.s`, `stage0/checkers/type_checker.s`, `stage0/core/diagnostics.s`
 - **Task:** Parse & type-check `array[T, N]`, `[a, b, c]`, `[val; N]`, `arr[i]` read/write, and top-level static arrays outside functions.
 
-### [ ] Stage 5 — Array IR Lowering
+### [x] Stage 5 — Array IR Lowering
 - **Files:** `stage0/ir/ir_lower.s`
 - **Task:** Lower local stack arrays, top-level static `.bss` arrays, fill loops, element lists, and `arr[i]` load/store IR ops.
 
