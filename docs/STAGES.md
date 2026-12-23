@@ -41,7 +41,7 @@ Use this checklist to build and verify **Assay** one stage at a time. Each stage
   - Collect multiple `E2xx` errors per run; emit `type_buf` + chained `ID₂`, exit code `3` on reject
 - **Done when:** Valid typed programs produce `ID₂`, and every type error emits an `E2xx` card (with optional `hint:`) and exits `3`.
 
-### [ ] Stage 5 — IR Lowering (`stage0/ir/ir_lower.s`)
+### [x] Stage 5 — IR Lowering (`stage0/ir/ir_lower.s`)
 - **Files:** `stage0/ir/ir_lower.s`
 - **Goal:**
   - Flatten validated `AST` + `type_buf` into 32-byte `IROp` records (`func_buf`, `ir_buf`)
