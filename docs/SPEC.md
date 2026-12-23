@@ -1,22 +1,24 @@
-# Assay v0.1 Language Specification
+# Assay v0.2 Language Specification
 
-**Status:** Stage-0 baseline (research language)  
+**Status:** Self-hosting upgrade baseline (`stage0` v0.2 → `compiler/`)  
 **Target:** Linux `x86_64` only · zero `libc` · direct syscalls  
 **File extension:** `.asy`
 
 ---
 
-## 1. Types (4 Total)
+## 1. Types (4 Scalars + Fixed Arrays)
 
-| Type | Logical Size | Range / Values | Notes |
-| :--- | ---: | :--- | :--- |
-| `i64` | 8 bytes | `-2^63` .. `2^63 - 1` | Primary signed integer type |
-| `u8` | 1 byte | `0` .. `255` | Literal range checked at compile time |
-| `bool` | 1 byte | `true`, `false` | Required for `if`, `while`, `&&`, `\|\|`, `!` |
-| `void` | 0 bytes | — | Allowed as function return type only |
+| Type | Logical Size | Storage Stride (`stage0`) | Range / Values | Notes |
+| :--- | ---: | ---: | :--- | :--- |
+| `i64` | 8 bytes | 8 bytes | `-2^63` .. `2^63 - 1` | Primary signed integer type |
+| `u8` | 1 byte | 8 bytes | `0` .. `255` | Literal range checked at compile time; arithmetic & bitwise masked with `0xff` |
+| `bool` | 1 byte | 8 bytes | `true`, `false` | Required for `if`, `while`, `&&`, `\|\|`, `!` |
+| `void` | 0 bytes | — | — | Allowed as function return type only |
+| `array[T, N]` | `N × sizeof(T)` | `N × 8` bytes | `N` elements of `T` | `T` ∈ `{i64, u8, bool}`; `N` is a compile-time integer constant `>= 1` |
 
-- **No implicit conversions** between any two types (`if (1)` and `true + 1` are errors).
-- **No strings, arrays, structs, pointers, heap, globals, or floats** in v0.1.
+- **No implicit conversions** between any two types (`if (1)` and `true + 1` are errors). Bare integer literals adapt to an expected `u8` context with compile-time `0..255` range verification.
+- **Array restrictions in v0.2:** No `array[void, N]`, no nested arrays (`array[array[...], N]`), no passing or returning arrays by value. Access elements via `a[i]` (`i` must be `i64`).
+- **No strings, structs, pointers, heap, or floats** in v0.2.
 
 ---
 
@@ -27,79 +29,117 @@
 - **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*` (case-sensitive, max length 31 bytes in `stage0`).
 - **Integer literals:** decimal digits `[0-9]+` (hex/binary deferred).
 - **Boolean literals:** `true`, `false`.
-- **Keywords:** `function`, `var`, `const`, `return`, `if`, `else`, `while`, `break`, `continue`, `write`, `i64`, `u8`, `bool`, `void`, `true`, `false`.
-- **Punctuation & Operators:** `(`, `)`, `{`, `}`, `:`, `;`, `,`, `=`, `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`.
-- Bitwise operators (`&`, `|`, `^`, `~`, `<<`, `>>`), `++`/`--`, and compound assignments (`+=`, `-=`, etc.) are **not** in v0.1.
+- **Keywords:** `function`, `var`, `const`, `return`, `if`, `else`, `while`, `break`, `continue`, `write`, `i64`, `u8`, `bool`, `void`, `true`, `false`, `array`.
+- **Punctuation & Operators:** `(`, `)`, `{`, `}`, `[`, `]`, `:`, `;`, `,`, `=`, `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `~`, `<<`, `>>`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`.
+- `++`/`--` and compound assignments (`+=`, `-=`, etc.) are **not** in v0.2.
 
 ---
 
 ## 3. Grammar (EBNF)
 
 ```ebnf
-program     = { func_decl } ;
+program           = { func_decl | static_array_decl } ;
 
-func_decl   = "function" IDENT "(" [ param_list ] ")" ":" type block ;
-param_list  = param { "," param } ;          (* max 6 params in v0.1 *)
-param       = IDENT ":" type ;
+func_decl         = "function" IDENT "(" [ param_list ] ")" ":" type block ;
+param_list        = param { "," param } ;          (* max 6 params in v0.2 *)
+param             = IDENT ":" scalar_type ;
 
-type        = "i64" | "u8" | "bool" | "void" ;
+scalar_type       = "i64" | "u8" | "bool" | "void" ;
+array_type        = "array" "[" ( "i64" | "u8" | "bool" ) "," INT_LIT "]" ;
+decl_type         = scalar_type | array_type ;
 
-block       = "{" { stmt } "}" ;
+static_array_decl = ( "var" | "const" ) IDENT ":" array_type "=" array_init ";" ;
+array_init        = "[" expr ";" INT_LIT "]"
+                  | "[" expr { "," expr } "]" ;
 
-stmt        = var_decl
-            | const_decl
-            | assign_stmt
-            | if_stmt
-            | while_stmt
-            | break_stmt
-            | continue_stmt
-            | return_stmt
-            | write_stmt
-            | call_stmt ;
+block             = "{" { stmt } "}" ;
 
-var_decl    = "var"   IDENT ":" type "=" expr ";" ;
-const_decl  = "const" IDENT ":" type "=" expr ";" ;
-assign_stmt = IDENT "=" expr ";" ;
+stmt              = var_decl
+                  | const_decl
+                  | assign_stmt
+                  | index_assign_stmt
+                  | if_stmt
+                  | while_stmt
+                  | break_stmt
+                  | continue_stmt
+                  | return_stmt
+                  | write_stmt
+                  | call_stmt ;
 
-if_stmt     = "if" "(" expr ")" block
-              [ "else" ( if_stmt | block ) ] ;
+var_decl          = "var"   IDENT ":" decl_type "=" ( array_init | expr ) ";" ;
+const_decl        = "const" IDENT ":" decl_type "=" ( array_init | expr ) ";" ;
+assign_stmt       = IDENT "=" expr ";" ;
+index_assign_stmt = IDENT "[" expr "]" "=" expr ";" ;
 
-while_stmt  = "while" "(" expr ")" block ;
-break_stmt  = "break" ";" ;
-continue_stmt = "continue" ";" ;
+if_stmt           = "if" "(" expr ")" block
+                    [ "else" ( if_stmt | block ) ] ;
 
-return_stmt = "return" [ expr ] ";" ;
-write_stmt  = "write" "(" expr ")" ";" ;
-call_stmt   = IDENT "(" [ arg_list ] ")" ";" ;
-arg_list    = expr { "," expr } ;
+while_stmt        = "while" "(" expr ")" block ;
+break_stmt        = "break" ";" ;
+continue_stmt     = "continue" ";" ;
 
-expr        = logic_or ;
-logic_or    = logic_and { "||" logic_and } ;
-logic_and   = equality  { "&&" equality } ;
-equality    = compare   { ( "==" | "!=" ) compare } ;
-compare     = additive  { ( "<" | "<=" | ">" | ">=" ) additive } ;
-additive    = term      { ( "+" | "-" ) term } ;
-term        = unary     { ( "*" | "/" | "%" ) unary } ;
-unary       = ( "-" | "!" ) unary | primary ;
-primary     = INT_LIT
-            | "true" | "false"
-            | IDENT [ "(" [ arg_list ] ")" ]
-            | "(" expr ")" ;
+return_stmt       = "return" [ expr ] ";" ;
+write_stmt        = "write" "(" expr ")" ";" ;
+call_stmt         = IDENT "(" [ arg_list ] ")" ";" ;
+arg_list          = expr { "," expr } ;
+
+expr              = logic_or ;
+logic_or          = logic_and { "||" logic_and } ;
+logic_and         = bit_or    { "&&" bit_or } ;
+bit_or            = bit_xor   { "|" bit_xor } ;
+bit_xor           = bit_and   { "^" bit_and } ;
+bit_and           = equality  { "&" equality } ;
+equality          = compare   { ( "==" | "!=" ) compare } ;
+compare           = shift     { ( "<" | "<=" | ">" | ">=" ) shift } ;
+shift             = additive  { ( "<<" | ">>" ) additive } ;
+additive          = term      { ( "+" | "-" ) term } ;
+term              = unary     { ( "*" | "/" | "%" ) unary } ;
+unary             = ( "-" | "!" | "~" ) unary | primary ;
+primary           = INT_LIT
+                  | "true" | "false"
+                  | IDENT [ "(" [ arg_list ] ")" | "[" expr "]" ]
+                  | "(" expr ")" ;
 ```
 
 ### Strict Rules
-1. **Single variable rule:** both `: type` and `= expr;` are always required. No uninitialized variables, no type inference.
+1. **Single variable rule:** both `: type` and `= init;` are always required. No uninitialized variables, no type inference.
 2. **Entry point:** `function main(): i64 { ... }` (zero parameters) is required. Its return value becomes the Linux exit code (`0..255`).
-3. **Immutability:** `const` variables cannot be reassigned.
+3. **Immutability:** `const` variables and `const` arrays (including their elements `c[i] = ...`) cannot be reassigned.
 4. **Control flow:** parentheses around conditions and `{ }` around blocks are always required.
 5. **Loop keywords:** `break;` and `continue;` are valid only inside a `while` loop.
 6. **Returns:** non-`void` functions must return a matching value on every path; `void` functions may use bare `return;` or fall off the end.
-7. **Built-in `write(x);`:** accepts **`i64` only**; prints decimal digits followed by `\n` to stdout (`fd = 1`) via Linux `sys_write`.
-8. **Short-circuiting:** `&&` and `||` short-circuit (right-hand side is skipped when the result is already determined).
+7. **Short-circuiting:** `&&` and `||` short-circuit (right-hand side is skipped when the result is already determined).
+8. **Bitwise operations:** `&`, `|`, `^`, `~`, `<<`, `>>` require numeric operands (`i64` or `u8`) of matching type and yield the same type. `>>` is a **logical (zero-fill) right shift** (`shrq` on `x86_64`) so bit extraction and FNV-1a hashing work cleanly without sign-extension. Shift counts are masked by hardware (`& 63`). Results for `u8` are masked with `0xff`.
+9. **Array semantics & bounds:**
+   - Top-level `static_array_decl` arrays reside in `.bss` and are visible across all functions.
+   - Local `array[T, N]` variables reside on the function stack frame.
+   - `[val; N]` fills all `N` elements with `val` (fill count must equal declared `N`).
+   - `[e0, e1, ...]` initializes elements in order (element count must equal declared `N`).
+   - Constant out-of-bounds indices (`i < 0` or `i >= N`) are rejected at compile time (`E305`).
+   - Dynamic indices are bounds-checked at runtime and abort cleanly if `i < 0 || i >= N`.
 
 ---
 
-## 4. Pipeline & Verification Rules
+## 4. Built-in Functions (v0.2)
+
+All built-ins are lowered directly to IR opcodes / Linux syscalls with zero `libc`.
+
+| Built-in | Signature | Behavior |
+| :--- | :--- | :--- |
+| `write` | `write(x: i64): void` | Prints signed decimal integer + `\n` to stdout (`fd = 1`) via `sys_write`. |
+| `write_byte` | `write_byte(b: u8): void` | Writes 1 raw byte to stdout (`fd = 1`) via `sys_write` (Stage 10 helper). |
+| `arg_count` | `arg_count(): i64` | Returns `argc` from the Linux initial stack frame. |
+| `arg_len` | `arg_len(i: i64): i64` | Returns byte length of `argv[i]`, or `-1` if `i < 0` or `i >= argc`. |
+| `arg_byte` | `arg_byte(i: i64, j: i64): i64` | Returns byte `argv[i][j]` (`0..255`), or `-1` if `i` or `j` is out of bounds. |
+| `file_open_read` | `file_open_read(arg_idx: i64): i64` | Opens `argv[arg_idx]` read-only (`O_RDONLY`), returns `fd >= 0` or `< 0` on error. |
+| `file_open_write` | `file_open_write(arg_idx: i64): i64` | Opens `argv[arg_idx]` (`O_WRONLY \| O_CREAT \| O_TRUNC`, mode `0644`), returns `fd >= 0` or `< 0`. |
+| `file_read` | `file_read(fd: i64): i64` | Reads 1 byte via `sys_read`; returns `0..255` or `-1` on EOF/error. |
+| `file_write` | `file_write(fd: i64, b: i64): i64` | Writes low byte of `b` via `sys_write`; returns `1` or `< 0` on error. |
+| `file_close` | `file_close(fd: i64): i64` | Closes `fd` via `sys_close`; returns `0` or `< 0` on error. |
+
+---
+
+## 5. Pipeline & Verification Rules
 
 ```text
 1. CODE CHECKER     → AST + ID₁ (FNV-1a over "CODE_v1", source, AST)
@@ -112,7 +152,7 @@ primary     = INT_LIT
 
 ---
 
-## 5. Error & Warning Catalog
+## 6. Error & Warning Catalog
 
 All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostics.s` owns a default message and an **optional** `hint:` string (shown only when an accurate, concrete fix exists).
 
@@ -120,7 +160,7 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 | Code | Trigger |
 | :--- | :--- |
 | `E001` | Invalid CLI arguments / input file not found or unreadable |
-| `E002` | Source file exceeds `65536` bytes (`source_buf` limit) |
+| `E002` | Source file exceeds static `source_buf` limit |
 | `E003` | Static compiler table full (tokens, AST, symbols, functions, IR) |
 
 ### `CODE CHECKER` — `E1xx` (exit `2`)
@@ -133,19 +173,23 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 | `E105` | Missing `{` or `}` |
 | `E106` | Missing initial value in `var`/`const` declaration |
 | `E107` | Missing required `function main(): i64` |
-| `E108` | Duplicate function or variable name in same scope |
-| `E109` | Undefined variable or function |
+| `E108` | Duplicate function, static array, or variable name in same scope |
+| `E109` | Undefined variable, array, or function |
 | `E110` | `break;` or `continue;` used outside `while` loop |
 | `E111` | Non-`void` function missing return on all paths |
-| `E112` | Too many function parameters (max 6 in v0.1) |
+| `E112` | Too many function parameters (max 6 in v0.2) |
 | `E113` | Identifier too long (> 31 bytes) or integer literal overflow |
 | `E114` | `function main` must take zero parameters and return `i64` |
+| `E115` | Missing `[` or `]` |
+| `E116` | Invalid array length (must be positive compile-time integer constant `>= 1`) |
+| `E117` | Nested arrays or arrays as function parameters/return types are not allowed in v0.2 |
+| `E118` | Invalid array initializer (empty list or malformed `[val; N]`) |
 
 ### `TYPE CHECKER` — `E2xx` (exit `3`)
 | Code | Trigger |
 | :--- | :--- |
 | `E201` | Condition in `if`/`while` is not `bool` |
-| `E202` | Operand type mismatch for operator |
+| `E202` | Operand type mismatch for operator (arithmetic, comparison, logical, bitwise) |
 | `E203` | Cannot reassign immutable `const` variable |
 | `E204` | Integer literal out of range for `u8` (`0..255`) |
 | `E205` | `void` cannot be used as a variable or parameter type |
@@ -156,6 +200,13 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 | `E210` | Assigned expression type does not match variable type |
 | `E211` | `void` function call cannot be used as a value in an expression |
 | `E212` | Missing value on `return;` in non-`void` function (or value returned from `: void`) |
+| `E213` | Array element type cannot be `void` |
+| `E214` | Array initializer length does not match declared length `N` |
+| `E215` | Array initializer element type does not match declared element type `T` |
+| `E216` | Array index expression must have type `i64` |
+| `E217` | Cannot index non-array symbol (or use array name as a scalar value) |
+| `E218` | Cannot assign to element of immutable `const` array |
+| `E219` | Built-in function argument count or type mismatch (`arg_*`, `file_*`, `write_byte`) |
 
 ### `MEMORY CHECKER` — `E3xx` (exit `4`) & `W3xx` (warnings)
 | Code | Kind | Trigger |
@@ -164,7 +215,9 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 | `E302` | Error | Constant modulo by `0` |
 | `E303` | Error | Stack slot index out of bounds |
 | `E304` | Error | Function stack frame exceeds `65536` bytes |
-| `W301` | Warning | Unused variable wastes stack frame bytes (non-blocking) |
+| `E305` | Error | Constant array index out of bounds (`index < 0` or `index >= N`) |
+| `E306` | Error | Static array total `.bss` size exceeds safety limit |
+| `W301` | Warning | Unused variable/array wastes stack frame bytes (non-blocking) |
 
 ### `FINAL VERDICT CHECKER` — `E4xx` (exit `5`)
 | Code | Trigger |
@@ -174,12 +227,13 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 | `E403` | IR slot index ≥ `frame_slots` |
 | `E404` | IR operand type mismatch |
 | `E405` | Non-`void` function missing terminal `OP_RET` |
-| `E406` | Disallowed syscall requested |
+| `E406` | Disallowed opcode or syscall requested (allowed: `read`, `write`, `open`, `close`, `exit`) |
 | `E407` | Frame size exceeds safety cap (`65536` bytes) |
+| `E408` | IR array instruction references invalid array id or out-of-bounds static array |
 
 ---
 
-## 6. Diagnostic & Verdict UI
+## 7. Diagnostic & Verdict UI
 
 - **Multiple errors:** Collects up to `16` errors + `16` warnings per compile run (prints `... and N more` if exceeded).
 - **ANSI colors (default on):**
@@ -193,7 +247,7 @@ All codes map directly to pipeline stages. Each entry in `stage0/core/diagnostic
 
 ---
 
-## 7. CLI & Exit Codes
+## 8. CLI & Exit Codes
 
 ```text
 assay0 <input.asy> <output.s> [--dump-ir] [--test-tamper-ir]
@@ -215,6 +269,5 @@ assay0 <input.asy> <output.s> [--dump-ir] [--test-tamper-ir]
 
 ---
 
-## 8. Roadmap Beyond v0.1
-- **v0.2 (Self-Hosting):** fixed `i64`/`u8` arrays, user-callable Linux file I/O syscalls, `argv`, bitwise ops, self-hosted `compiler/` verified via `assay1 == assay2`.
+## 9. Roadmap Beyond v0.2
 - **v0.3+:** `structs`, strings/slices, heap (`alloc`/`free`) with leak/double-free/use-after-free checks, dynamic `mmap` compiler arenas, SHA-256 hash option, 7+ stack-passed params, optimizer before Final Verdict, optional ARM64 and direct ELF64 backends.
