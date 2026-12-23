@@ -185,6 +185,9 @@
 .equ OP_ARR_STORE,    33
 .equ OP_SARR_LOAD,    34
 .equ OP_SARR_STORE,   35
+.equ OP_ARG_COUNT,    36
+.equ OP_ARG_LEN,      37
+.equ OP_ARG_BYTE,     38
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -1400,8 +1403,55 @@ il_lower_expr:
 # Call: evaluate all args into temp slots first, THEN emit OP_ARG + OP_CALL
 .Lle_call:
     movl AN_VAL(%r12), %edi
+    cmpl $-100, %edi
+    jle .Lle_builtin
     call il_sym_ptr
     movl SY_FUNC(%rax), %r15d    # callee func_id
+    jmp .Lle_call_args_start
+
+.Lle_builtin:
+    movl %edi, %r15d             # sentinel (-100..-102)
+    xorl %r14d, %r14d
+    movl AN_C0(%r12), %r13d
+.Lle_bi_eval:
+    cmpl $-1, %r13d
+    je .Lle_bi_emit
+    cmpl $MAX_CALL_ARGS, %r14d
+    jae .Lle_bi_emit
+    movl %r13d, %edi
+    call il_lower_expr
+    movl %eax, 16(%rsp, %r14, 4)
+    incl %r14d
+    movl %r13d, %edi
+    call il_node_ptr
+    movl AN_NEXT(%rax), %r13d
+    jmp .Lle_bi_eval
+.Lle_bi_emit:
+    call il_new_slot
+    movl %eax, 0(%rsp)           # dst slot
+    movl %eax, %edx
+    xorl %ecx, %ecx              # src1
+    xorl %r8d, %r8d              # src2
+    movl $OP_ARG_COUNT, %edi
+    cmpl $-100, %r15d
+    je .Lle_bi_go
+    movl 16(%rsp), %ecx
+    movl $OP_ARG_LEN, %edi
+    cmpl $-101, %r15d
+    je .Lle_bi_go
+    movl 20(%rsp), %r8d
+    movl $OP_ARG_BYTE, %edi
+.Lle_bi_go:
+    movl $TYPE_I64, %esi
+    movl AN_LINE(%r12), %r9d
+    subq $16, %rsp
+    movq $0, 0(%rsp)
+    call il_emit
+    addq $16, %rsp
+    movl 0(%rsp), %eax
+    jmp .Lle_done
+
+.Lle_call_args_start:
 
     # arg_slots[6] at 16(%rsp), arg_types[6] at 40(%rsp)
     xorl %r14d, %r14d            # arg count
@@ -1530,6 +1580,8 @@ ir_dump:
     cmpl $OP_ARR_STORE, %eax;  je .Lid_arr_st
     cmpl $OP_SARR_LOAD, %eax;  je .Lid_sarr_ld
     cmpl $OP_SARR_STORE, %eax; je .Lid_sarr_st
+    cmpl $OP_ARG_COUNT, %eax;  je .Lid_dst_only
+    cmpl $OP_ARG_LEN, %eax;    je .Lid_un
     # Binary: tDST = tSRC1, tSRC2
     movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
     movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
@@ -1537,6 +1589,10 @@ ir_dump:
     movl $FD_OUT, %edi; movl IR_SRC1(%r13), %esi; call io_write_u64
     movl $FD_OUT, %edi; leaq dump_cm(%rip), %rsi; call io_write_str
     movl $FD_OUT, %edi; movl IR_SRC2(%r13), %esi; call io_write_u64
+    jmp .Lid_nl
+.Lid_dst_only:
+    movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
+    movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
     jmp .Lid_nl
 .Lid_arr_ld:
     movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
@@ -1639,7 +1695,7 @@ ir_dump:
 
 .Lid_op_name:
     cmpl $1,  %edi; jl .Lon_bad
-    cmpl $35, %edi; ja .Lon_bad
+    cmpl $38, %edi; ja .Lon_bad
     decl %edi
     leaq op_names(%rip), %rax
     movq (%rax, %rdi, 8), %rax
@@ -1716,6 +1772,9 @@ on_32: .asciz "ARR_LOAD  "
 on_33: .asciz "ARR_STORE "
 on_34: .asciz "SARR_LOAD "
 on_35: .asciz "SARR_STORE"
+on_36: .asciz "ARG_COUNT "
+on_37: .asciz "ARG_LEN   "
+on_38: .asciz "ARG_BYTE  "
 on_bad:.asciz "INVALID   "
 
 .align 8
@@ -1724,6 +1783,6 @@ op_names:
     .quad on_09, on_10, on_11, on_12, on_13, on_14, on_15, on_16
     .quad on_17, on_18, on_19, on_20, on_21, on_22, on_23, on_24
     .quad on_25, on_26, on_27, on_28, on_29, on_30, on_31, on_32
-    .quad on_33, on_34, on_35
+    .quad on_33, on_34, on_35, on_36, on_37, on_38
 
 .section .note.GNU-stack,"",@progbits

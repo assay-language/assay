@@ -82,6 +82,9 @@
 .equ OP_ARR_STORE,    33
 .equ OP_SARR_LOAD,    34
 .equ OP_SARR_STORE,   35
+.equ OP_ARG_COUNT,    36
+.equ OP_ARG_LEN,      37
+.equ OP_ARG_BYTE,     38
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -246,7 +249,7 @@ verdict_checker_run:
     # Opcode allowlist (E406)
     cmpl $OP_FUNC_BEGIN, %eax
     jb .Lvc_bad_op
-    cmpl $OP_SARR_STORE, %eax
+    cmpl $OP_ARG_BYTE, %eax
     ja .Lvc_bad_op
 
     # Jump target checks (E402)
@@ -270,6 +273,9 @@ verdict_checker_run:
     cmpl $OP_ARR_LOAD,   %eax; je .Lvc_chk_arr3
     cmpl $OP_SARR_LOAD,  %eax; je .Lvc_chk_sarr_ld
     cmpl $OP_SARR_STORE, %eax; je .Lvc_chk_sarr_st
+    cmpl $OP_ARG_COUNT,  %eax; je .Lvc_chk_arg0
+    cmpl $OP_ARG_LEN,    %eax; je .Lvc_chk_arg1
+    cmpl $OP_ARG_BYTE,   %eax; je .Lvc_chk_arg2
     cmpl $OP_ADD, %eax
     jb .Lvc_op_next
     cmpl $OP_MOD, %eax
@@ -441,6 +447,36 @@ verdict_checker_run:
 .Lvc_sarr_st_bad:
     call vc_err_bad_arr
 .Lvc_sarr_st_slots:
+    movq 16(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    movq 16(%rsp), %rcx
+    movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    jmp .Lvc_op_next
+
+.Lvc_chk_arg0:
+    cmpl $TYPE_I64, IR_TYPE(%rcx); je .Lvc_a0_s
+    call vc_err_type
+.Lvc_a0_s:
+    movq 16(%rsp), %rcx
+    movl IR_DST(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    jmp .Lvc_op_next
+
+.Lvc_chk_arg1:
+    cmpl $TYPE_I64, IR_TYPE(%rcx); je .Lvc_a1_s
+    call vc_err_type
+.Lvc_a1_s:
+    movq 16(%rsp), %rcx
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    movq 16(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
+    jmp .Lvc_op_next
+
+.Lvc_chk_arg2:
+    cmpl $TYPE_I64, IR_TYPE(%rcx); je .Lvc_a2_s
+    call vc_err_type
+.Lvc_a2_s:
+    movq 16(%rsp), %rcx
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
     movq 16(%rsp), %rcx
     movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call vc_check_slot
     movq 16(%rsp), %rcx

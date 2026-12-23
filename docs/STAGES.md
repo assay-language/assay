@@ -37,7 +37,7 @@
 - **Files:** `stage0/backend/codegen_x64.s`, `tests/`
 - **Task:** Emit `.bss` static arrays, local array slots, element indexing, and runtime bounds-check aborts; add pass/fail tests.
 
-### [ ] Stage 8 — CLI `argv` Built-ins
+### [x] Stage 8 — CLI `argv` Built-ins
 - **Files:** `stage0/` pipeline stages + `tests/`
 - **Task:** Add `arg_count()`, `arg_len(i)`, and `arg_byte(i, j)` using Linux initial stack `argc`/`argv` (zero `libc`); add test.
 

@@ -71,6 +71,9 @@
 .equ OP_ARR_STORE,    33
 .equ OP_SARR_LOAD,    34
 .equ OP_SARR_STORE,   35
+.equ OP_ARG_COUNT,    36
+.equ OP_ARG_LEN,      37
+.equ OP_ARG_BYTE,     38
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -199,6 +202,9 @@ codegen_x64_run:
     leaq cg_rt_oob(%rip), %rdi
     call asm_emit_cstr
     testl %eax, %eax; jnz .Lcg_ovf
+    leaq cg_rt_argv(%rip), %rdi
+    call asm_emit_cstr
+    testl %eax, %eax; jnz .Lcg_ovf
     call cg_emit_static_arrays
     testl %eax, %eax; jnz .Lcg_ovf
     leaq cg_gnu_stack(%rip), %rdi
@@ -271,6 +277,9 @@ cg_emit_op:
     cmpl $OP_ARR_LOAD,   %eax; je .Lco_arr_ld
     cmpl $OP_SARR_STORE, %eax; je .Lco_sarr_st
     cmpl $OP_SARR_LOAD,  %eax; je .Lco_sarr_ld
+    cmpl $OP_ARG_COUNT,  %eax; je .Lco_arg_cnt
+    cmpl $OP_ARG_LEN,    %eax; je .Lco_arg_len
+    cmpl $OP_ARG_BYTE,   %eax; je .Lco_arg_byte
     cmpl $OP_EQ, %eax
     jb .Lco_ok
     cmpl $OP_GE, %eax
@@ -514,6 +523,24 @@ cg_emit_op:
     leaq cg_ld_idx(%rip), %rdi; call asm_emit_cstr
     call cg_maybe_mask_u8
     movl IR_DST(%rbx), %edi;  call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_arg_cnt:
+    leaq cg_ld_argc(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_arg_len:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    leaq cg_call_arglen(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_arg_byte:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    movl IR_SRC2(%rbx), %edi; call cg_emit_load_rcx
+    leaq cg_call_argbyte(%rip), %rdi; call asm_emit_cstr
+    movl IR_DST(%rbx), %edi; call cg_emit_store_rax
 
 .Lco_ok:
     # Return last asm_emit overflow flag? Simple check against OUT_ASM_CAP:
@@ -698,6 +725,10 @@ cg_hdr:
     .ascii ".section .text\n"
     .ascii ".globl _start\n\n"
     .ascii "_start:\n"
+    .ascii "    movq 0(%rsp), %rax\n"
+    .ascii "    movq %rax, rt_argc(%rip)\n"
+    .ascii "    leaq 8(%rsp), %rax\n"
+    .ascii "    movq %rax, rt_argv(%rip)\n"
     .asciz "    call asy_fn_"
 cg_start_tail:
     .ascii "\n    movq %rax, %rdi\n"
@@ -818,6 +849,56 @@ cg_rt_oob:
     .ascii ".section .rodata\n"
     .asciz "rt_oob_msg: .ascii \"assay: array index out of bounds\\n\"\n\n"
 
+cg_rt_argv:
+    .ascii ".section .text\n"
+    .ascii "rt_arg_len:\n"
+    .ascii "    testq %rdi, %rdi\n"
+    .ascii "    js .Lrt_al_neg\n"
+    .ascii "    cmpq rt_argc(%rip), %rdi\n"
+    .ascii "    jge .Lrt_al_neg\n"
+    .ascii "    movq rt_argv(%rip), %rax\n"
+    .ascii "    movq (%rax, %rdi, 8), %rsi\n"
+    .ascii "    xorq %rax, %rax\n"
+    .ascii ".Lrt_al_loop:\n"
+    .ascii "    cmpb $0, (%rsi, %rax, 1)\n"
+    .ascii "    je .Lrt_al_done\n"
+    .ascii "    incq %rax\n"
+    .ascii "    jmp .Lrt_al_loop\n"
+    .ascii ".Lrt_al_neg:\n"
+    .ascii "    movq $-1, %rax\n"
+    .ascii ".Lrt_al_done:\n"
+    .ascii "    ret\n\n"
+    .ascii "rt_arg_byte:\n"
+    .ascii "    testq %rdi, %rdi\n"
+    .ascii "    js .Lrt_ab_neg\n"
+    .ascii "    cmpq rt_argc(%rip), %rdi\n"
+    .ascii "    jge .Lrt_ab_neg\n"
+    .ascii "    testq %rsi, %rsi\n"
+    .ascii "    js .Lrt_ab_neg\n"
+    .ascii "    movq rt_argv(%rip), %rax\n"
+    .ascii "    movq (%rax, %rdi, 8), %rdx\n"
+    .ascii "    xorq %rcx, %rcx\n"
+    .ascii ".Lrt_ab_loop:\n"
+    .ascii "    cmpb $0, (%rdx, %rcx, 1)\n"
+    .ascii "    je .Lrt_ab_neg\n"
+    .ascii "    cmpq %rsi, %rcx\n"
+    .ascii "    je .Lrt_ab_hit\n"
+    .ascii "    incq %rcx\n"
+    .ascii "    jmp .Lrt_ab_loop\n"
+    .ascii ".Lrt_ab_hit:\n"
+    .ascii "    movzbq (%rdx, %rcx, 1), %rax\n"
+    .ascii "    ret\n"
+    .ascii ".Lrt_ab_neg:\n"
+    .ascii "    movq $-1, %rax\n"
+    .ascii "    ret\n\n"
+    .ascii ".section .bss\n"
+    .ascii ".align 8\n"
+    .ascii "rt_argc: .space 8\n"
+    .asciz "rt_argv: .space 8\n\n"
+
+cg_ld_argc:     .asciz "    movq rt_argc(%rip), %rax\n"
+cg_call_arglen: .asciz "    movq %rax, %rdi\n    call rt_arg_len\n"
+cg_call_argbyte:.asciz "    movq %rax, %rdi\n    movq %rcx, %rsi\n    call rt_arg_byte\n"
 cg_bss_hdr:   .asciz ".section .bss\n"
 cg_align8:    .asciz ".align 8\n"
 cg_sarr_lbl:  .asciz "asy_sarr_"

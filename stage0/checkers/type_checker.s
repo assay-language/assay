@@ -1227,7 +1227,9 @@ tc_check_expr:
     jmp .Ltce_done
 
 .Ltce_call:
-    movl AN_VAL(%r12), %edi      # func sym_idx
+    movl AN_VAL(%r12), %edi      # func sym_idx or built-in sentinel
+    cmpl $-100, %edi
+    jle .Ltce_builtin
     cmpl $0, %edi
     jl .Ltce_ret_err
     call tc_sym_ptr
@@ -1236,6 +1238,63 @@ tc_check_expr:
     movl SY_AST(%r15), %edi      # func ASTNode idx
     call tc_node_ptr
     movq %rax, 0(%rsp)           # func NODE_FUNC*
+    jmp .Ltce_call_argc
+
+.Ltce_builtin:
+    # -100: arg_count() -> 0 args; -101: arg_len(i64) -> 1; -102: arg_byte(i64,i64) -> 2
+    movl $0, %eax
+    cmpl $-100, %edi
+    je .Ltce_bi_exp
+    movl $1, %eax
+    cmpl $-101, %edi
+    je .Ltce_bi_exp
+    movl $2, %eax
+.Ltce_bi_exp:
+    movl %eax, 0(%rsp)           # expected argc
+    movq AN_EXTRA(%r12), %rcx    # actual argc
+    cmpl %eax, %ecx
+    je .Ltce_bi_args
+    movl $219, %edi              # E219: built-in arg count or type mismatch
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Ltce_bi_args:
+    movl AN_C0(%r12), %eax
+    movl %eax, 8(%rsp)
+.Ltce_bi_loop:
+    cmpl $-1, 8(%rsp)
+    je .Ltce_bi_done
+    movl 8(%rsp), %edi
+    movl $TYPE_I64, %esi
+    movl $1, %edx
+    call tc_check_expr
+    cmpl $TYPE_ERR, %eax
+    je .Ltce_bi_next
+    cmpl $TYPE_I64, %eax
+    je .Ltce_bi_next
+    movl 8(%rsp), %edi
+    call tc_node_ptr
+    movl $219, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%rax), %edx
+    movl AN_COL(%rax), %ecx
+    movl AN_LEN(%rax), %r8d
+    xorq %r9, %r9
+    call diag_add_error
+.Ltce_bi_next:
+    movl 8(%rsp), %edi
+    call tc_node_ptr
+    movl AN_NEXT(%rax), %eax
+    movl %eax, 8(%rsp)
+    jmp .Ltce_bi_loop
+.Ltce_bi_done:
+    movl $TYPE_I64, %ebp
+    jmp .Ltce_call_store
+
+.Ltce_call_argc:
 
     # Check arg count vs param count (E206)
     movl SY_SLOT(%r15), %eax     # expected param count

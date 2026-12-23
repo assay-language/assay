@@ -98,6 +98,9 @@
 .equ OP_ARR_STORE,    33
 .equ OP_SARR_LOAD,    34
 .equ OP_SARR_STORE,   35
+.equ OP_ARG_COUNT,    36
+.equ OP_ARG_LEN,      37
+.equ OP_ARG_BYTE,     38
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -200,6 +203,9 @@ memory_checker_run:
     cmpl $OP_ARR_LOAD,   %eax; je .Lmc_ir_arr_ld
     cmpl $OP_SARR_LOAD,  %eax; je .Lmc_ir_sarr_ld
     cmpl $OP_SARR_STORE, %eax; je .Lmc_ir_sarr_st
+    cmpl $OP_ARG_COUNT,  %eax; je .Lmc_ir_arg0
+    cmpl $OP_ARG_LEN,    %eax; je .Lmc_ir_arg1
+    cmpl $OP_ARG_BYTE,   %eax; je .Lmc_ir_arg2
     # Comparisons (OP_EQ..OP_GE): validate dst, src1, src2 and clear dst const
     cmpl $OP_EQ, %eax
     jb .Lmc_ir_next
@@ -490,6 +496,30 @@ memory_checker_run:
     movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
     movq 8(%rsp), %rcx
     call mc_check_arr_bounds
+    jmp .Lmc_ir_next
+
+.Lmc_ir_arg0:
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_DST(%rcx), %edi; call mc_slot_clear_const
+    jmp .Lmc_ir_next
+
+.Lmc_ir_arg1:
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_DST(%rcx), %edi; call mc_slot_clear_const
+    jmp .Lmc_ir_next
+
+.Lmc_ir_arg2:
+    movl IR_DST(%rcx), %edi;  movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC1(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_SRC2(%rcx), %edi; movl %ebp, %esi; movl IR_LINE(%rcx), %edx; call mc_check_slot
+    movq 8(%rsp), %rcx
+    movl IR_DST(%rcx), %edi; call mc_slot_clear_const
 
 .Lmc_ir_next:
     incl 0(%rsp)

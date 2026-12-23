@@ -2758,6 +2758,66 @@ cc_sym_find_func:
     popq %rbx
     ret
 
+# cc_find_builtin(edi = name_off, esi = name_len) -> eax = -100/-101/-102 or 0
+# preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
+cc_find_builtin:
+    pushq %r12
+    pushq %r13
+    subq $8, %rsp
+    movl %edi, %r12d
+    movl %esi, %r13d
+    cmpl $9, %r13d
+    jne .Lfb_chk_len
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_arg_count(%rip), %rsi
+    movl $9, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-100, %eax
+    jmp .Lfb_ret
+.Lfb_chk_len:
+    cmpl $7, %r13d
+    jne .Lfb_chk_byte
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_arg_len(%rip), %rsi
+    movl $7, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-101, %eax
+    jmp .Lfb_ret
+.Lfb_chk_byte:
+    cmpl $8, %r13d
+    jne .Lfb_none
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_arg_byte(%rip), %rsi
+    movl $8, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-102, %eax
+    jmp .Lfb_ret
+.Lfb_none:
+    xorl %eax, %eax
+.Lfb_ret:
+    addq $8, %rsp
+    popq %r13
+    popq %r12
+    ret
+
+.section .rodata
+bi_arg_count: .asciz "arg_count"
+bi_arg_len:   .asciz "arg_len"
+bi_arg_byte:  .asciz "arg_byte"
+.section .text
+
 # cc_sym_find_sarr(edi=name_off, esi=name_len) -> eax = sym_idx or -1
 # preserves: rbx, rbp, r12-r15 | clobbers: rax, rcx, rdx, rsi, rdi, r8-r11
 cc_sym_find_sarr:
@@ -3439,6 +3499,13 @@ cc_resolve_expr:
     call cc_sym_find_func
     testl %eax, %eax
     jns .Lre_call_ok
+    movq AN_VAL(%r12), %rcx
+    movl %ecx, %esi
+    shrq $32, %rcx
+    movl %ecx, %edi
+    call cc_find_builtin
+    cmpl $-100, %eax
+    jle .Lre_call_bi
     movl $109, %edi
     movl $DIAG_CODE, %esi
     movl AN_LINE(%r12), %edx
@@ -3448,6 +3515,8 @@ cc_resolve_expr:
     call diag_add_error
     movq $-1, AN_VAL(%r12)
     jmp .Lre_call_args
+.Lre_call_bi:
+    movslq %eax, %rax
 .Lre_call_ok:
     movq %rax, AN_VAL(%r12)
 .Lre_call_args:
