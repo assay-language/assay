@@ -1376,7 +1376,7 @@ h_e002: .asciz "split or shorten the input file to fit under 64 KB"
 m_e003: .asciz "static stage0 compiler table capacity exceeded"
 
 m_e101: .asciz "unexpected or invalid character"
-h_e101: .asciz "strings, bitwise ops, and non-ASCII symbols are not in v0.1"
+h_e101: .asciz "strings and non-ASCII symbols are not in v0.2"
 m_e102: .asciz "unexpected token or syntax error"
 m_e103: .asciz "missing semicolon ';'"
 h_e103: .asciz "every statement in Assay must end with ';'"
@@ -1393,10 +1393,14 @@ m_e109: .asciz "undefined variable or function"
 m_e110: .asciz "'break' or 'continue' used outside a 'while' loop"
 m_e111: .asciz "non-void function may finish without returning a value"
 h_e111: .asciz "ensure every branch ends with 'return <expr>;'"
-m_e112: .asciz "too many function parameters (max 6 in v0.1)"
+m_e112: .asciz "too many function parameters (max 6 in v0.2)"
 m_e113: .asciz "identifier too long (> 31 bytes) or integer literal overflow"
 m_e114: .asciz "'function main' must take zero parameters and return 'i64'"
 h_e114: .asciz "signature must be exactly: function main(): i64"
+m_e115: .asciz "missing '[' or ']'"
+m_e116: .asciz "invalid array length (must be positive constant >= 1)"
+m_e117: .asciz "nested arrays or array parameters/returns are not allowed in v0.2"
+m_e118: .asciz "invalid array initializer"
 
 m_e201: .asciz "condition in 'if' or 'while' must have type 'bool'"
 h_e201: .asciz "use a comparison like 'x > 0' instead of an integer"
@@ -1410,16 +1414,25 @@ m_e206: .asciz "function call argument count does not match signature"
 m_e207: .asciz "function call argument type does not match signature"
 m_e208: .asciz "return value type does not match function signature"
 m_e209: .asciz "'write(x);' requires an argument of type 'i64'"
-h_e209: .asciz "only 'i64' values are supported by write() in v0.1"
+h_e209: .asciz "only 'i64' values are supported by write()"
 m_e210: .asciz "assigned expression type does not match variable type"
 m_e211: .asciz "'void' function call cannot be used as a value"
 m_e212: .asciz "return value presence does not match function return type"
 h_e212: .asciz "non-void functions need 'return <expr>;'; void uses 'return;'"
+m_e213: .asciz "array element type cannot be 'void'"
+m_e214: .asciz "array initializer length does not match declared length"
+m_e215: .asciz "array initializer element type does not match array element type"
+m_e216: .asciz "array index must have type 'i64'"
+m_e217: .asciz "cannot index non-array symbol or use array name as a value"
+m_e218: .asciz "cannot assign to element of immutable 'const' array"
+m_e219: .asciz "built-in function argument count or type mismatch"
 
 m_e301: .asciz "constant division by zero detected"
 m_e302: .asciz "constant modulo by zero detected"
 m_e303: .asciz "stack slot index out of bounds"
 m_e304: .asciz "function stack frame exceeds 65536-byte safety limit"
+m_e305: .asciz "constant array index out of bounds"
+m_e306: .asciz "static array total .bss size exceeds safety limit"
 m_w301: .asciz "unused variable wastes stack frame bytes"
 h_w301: .asciz "remove this variable or read it in an expression"
 
@@ -1429,8 +1442,9 @@ m_e402: .asciz "IR jump target label missing inside function"
 m_e403: .asciz "IR stack slot index exceeds function frame_slots"
 m_e404: .asciz "IR instruction operand type mismatch"
 m_e405: .asciz "non-void function missing terminal OP_RET in IR"
-m_e406: .asciz "disallowed syscall detected in IR"
+m_e406: .asciz "disallowed opcode or syscall detected in IR"
 m_e407: .asciz "function stack frame exceeds 65536-byte verdict cap"
+m_e408: .asciz "invalid array id or out-of-bounds static array in IR"
 
 .align 8
 diag_catalog:
@@ -1453,6 +1467,10 @@ diag_catalog:
     .long 112, 0; .quad m_e112, 0
     .long 113, 0; .quad m_e113, 0
     .long 114, 0; .quad m_e114, h_e114
+    .long 115, 0; .quad m_e115, 0
+    .long 116, 0; .quad m_e116, 0
+    .long 117, 0; .quad m_e117, 0
+    .long 118, 0; .quad m_e118, 0
 
     .long 201, 0; .quad m_e201, h_e201
     .long 202, 0; .quad m_e202, 0
@@ -1466,11 +1484,20 @@ diag_catalog:
     .long 210, 0; .quad m_e210, 0
     .long 211, 0; .quad m_e211, 0
     .long 212, 0; .quad m_e212, h_e212
+    .long 213, 0; .quad m_e213, 0
+    .long 214, 0; .quad m_e214, 0
+    .long 215, 0; .quad m_e215, 0
+    .long 216, 0; .quad m_e216, 0
+    .long 217, 0; .quad m_e217, 0
+    .long 218, 0; .quad m_e218, 0
+    .long 219, 0; .quad m_e219, 0
 
     .long 301, 0; .quad m_e301, 0
     .long 302, 0; .quad m_e302, 0
     .long 303, 0; .quad m_e303, 0
     .long 304, 0; .quad m_e304, 0
+    .long 305, 0; .quad m_e305, 0
+    .long 306, 0; .quad m_e306, 0
     .long 301, 1; .quad m_w301, h_w301
 
     .long 401, 0; .quad m_e401, h_e401
@@ -1480,6 +1507,7 @@ diag_catalog:
     .long 405, 0; .quad m_e405, 0
     .long 406, 0; .quad m_e406, 0
     .long 407, 0; .quad m_e407, 0
+    .long 408, 0; .quad m_e408, 0
 
     .long 0,   0; .quad 0, 0
 

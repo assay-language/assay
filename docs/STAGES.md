@@ -13,7 +13,7 @@
 - **Files:** `docs/SPEC.md`, `docs/STAGE0.md`
 - **Task:** Document bitwise ops (`& | ^ ~ << >>`), locked array syntax (`var a: array[T, N] = [1, 2];`, `[0; N]`, `a[i]`, top-level static arrays), `argv` & file I/O built-ins, and new error codes.
 
-### [ ] Stage 2 — Bitwise Ops (Frontend & Type Checker)
+### [x] Stage 2 — Bitwise Ops (Frontend & Type Checker)
 - **Files:** `stage0/frontend/code_checker.s`, `stage0/checkers/type_checker.s`, `stage0/core/diagnostics.s`
 - **Task:** Add `&`, `|`, `^`, `~`, `<<`, `>>` tokens, precedence, AST nodes, and strict numeric type checks (`i64`/`u8`).
 

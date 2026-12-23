@@ -80,6 +80,12 @@
 .equ TOK_AND,       59
 .equ TOK_OR,        60
 .equ TOK_NOT,       61
+.equ TOK_BIT_AND,   64
+.equ TOK_BIT_OR,    65
+.equ TOK_BIT_XOR,   66
+.equ TOK_BIT_NOT,   67
+.equ TOK_SHL,       68
+.equ TOK_SHR,       69
 
 # ASTNode offsets (64 B)
 .equ AN_KIND,       0
@@ -358,6 +364,8 @@ cc_lex:
     cmpb $'>', %al;  je .Lp_gt
     cmpb $'&', %al;  je .Lp_amp
     cmpb $'|', %al;  je .Lp_pipe
+    cmpb $'^', %al;  je .Lp_caret
+    cmpb $'~', %al;  je .Lp_tilde
 
     # Invalid char -> E101
     movl $101, %edi
@@ -381,8 +389,10 @@ cc_lex:
 .Lp_plus:   movl $TOK_PLUS,   %edi; jmp .Lp_emit1
 .Lp_minus:  movl $TOK_MINUS,  %edi; jmp .Lp_emit1
 .Lp_star:   movl $TOK_STAR,   %edi; jmp .Lp_emit1
-.Lp_slash:  movl $TOK_SLASH,  %edi; jmp .Lp_emit1
-.Lp_pct:    movl $TOK_PERCENT,%edi; jmp .Lp_emit1
+.Lp_slash:  movl $TOK_SLASH,   %edi; jmp .Lp_emit1
+.Lp_pct:    movl $TOK_PERCENT, %edi; jmp .Lp_emit1
+.Lp_caret:  movl $TOK_BIT_XOR, %edi; jmp .Lp_emit1
+.Lp_tilde:  movl $TOK_BIT_NOT, %edi; jmp .Lp_emit1
 
 .Lp_eq:
     cmpb $'=', %r10b
@@ -404,8 +414,13 @@ cc_lex:
 
 .Lp_lt:
     cmpb $'=', %r10b
-    jne .Lp_lt1
+    jne .Lp_lt_shl
     movl $TOK_LE, %edi
+    jmp .Lp_emit2
+.Lp_lt_shl:
+    cmpb $'<', %r10b
+    jne .Lp_lt1
+    movl $TOK_SHL, %edi
     jmp .Lp_emit2
 .Lp_lt1:
     movl $TOK_LT, %edi
@@ -413,8 +428,13 @@ cc_lex:
 
 .Lp_gt:
     cmpb $'=', %r10b
-    jne .Lp_gt1
+    jne .Lp_gt_shr
     movl $TOK_GE, %edi
+    jmp .Lp_emit2
+.Lp_gt_shr:
+    cmpb $'>', %r10b
+    jne .Lp_gt1
+    movl $TOK_SHR, %edi
     jmp .Lp_emit2
 .Lp_gt1:
     movl $TOK_GT, %edi
@@ -422,27 +442,21 @@ cc_lex:
 
 .Lp_amp:
     cmpb $'&', %r10b
-    jne .Lp_bad_op
+    jne .Lp_bit_and
     movl $TOK_AND, %edi
     jmp .Lp_emit2
+.Lp_bit_and:
+    movl $TOK_BIT_AND, %edi
+    jmp .Lp_emit1
 
 .Lp_pipe:
     cmpb $'|', %r10b
-    jne .Lp_bad_op
+    jne .Lp_bit_or
     movl $TOK_OR, %edi
     jmp .Lp_emit2
-
-.Lp_bad_op:
-    movl $101, %edi
-    movl $DIAG_CODE, %esi
-    movl %r14d, %edx
-    movl %r15d, %ecx
-    movl $1, %r8d
-    xorq %r9, %r9
-    call diag_add_error
-    incq %rbx
-    incl %r15d
-    jmp .Llex_loop
+.Lp_bit_or:
+    movl $TOK_BIT_OR, %edi
+    jmp .Lp_emit1
 
 .Lp_emit2:
     movl $2, %ecx
@@ -1576,7 +1590,7 @@ cc_parse_and:
     pushq %rbx
     pushq %r12
     pushq %r13
-    call cc_parse_eq
+    call cc_parse_bitor
     testl %eax, %eax
     js .Lpa_ret
     movl %eax, %ebx
@@ -1586,7 +1600,7 @@ cc_parse_and:
     jne .Lpa_ok
     call cc_advance
     movq %rax, %r12
-    call cc_parse_eq
+    call cc_parse_bitor
     testl %eax, %eax
     js .Lpa_ret
     movl %eax, %r13d
@@ -1608,6 +1622,135 @@ cc_parse_and:
 .Lpa_ok:
     movl %ebx, %eax
 .Lpa_ret:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# Bitwise OR parser (precedence: && < | < ^)
+# In: none | Out: %eax = node idx or -1 on error
+cc_parse_bitor:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    call cc_parse_bitxor
+    testl %eax, %eax
+    js .Lpbo_ret
+    movl %eax, %ebx
+.Lpbo_loop:
+    call cc_cur_kind
+    cmpl $TOK_BIT_OR, %eax
+    jne .Lpbo_ok
+    call cc_advance
+    movq %rax, %r12
+    call cc_parse_bitxor
+    testl %eax, %eax
+    js .Lpbo_ret
+    movl %eax, %r13d
+    movl $NODE_BINARY, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpbo_ret
+    movl %eax, %edi
+    pushq %rax
+    call cc_node_ptr
+    movl $TOK_BIT_OR, AN_FLAGS(%rax)
+    movl %ebx, AN_C0(%rax)
+    movl %r13d, AN_C1(%rax)
+    popq %rbx
+    jmp .Lpbo_loop
+.Lpbo_ok:
+    movl %ebx, %eax
+.Lpbo_ret:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# Bitwise XOR parser (precedence: | < ^ < &)
+# In: none | Out: %eax = node idx or -1 on error
+cc_parse_bitxor:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    call cc_parse_bitand
+    testl %eax, %eax
+    js .Lpbx_ret
+    movl %eax, %ebx
+.Lpbx_loop:
+    call cc_cur_kind
+    cmpl $TOK_BIT_XOR, %eax
+    jne .Lpbx_ok
+    call cc_advance
+    movq %rax, %r12
+    call cc_parse_bitand
+    testl %eax, %eax
+    js .Lpbx_ret
+    movl %eax, %r13d
+    movl $NODE_BINARY, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpbx_ret
+    movl %eax, %edi
+    pushq %rax
+    call cc_node_ptr
+    movl $TOK_BIT_XOR, AN_FLAGS(%rax)
+    movl %ebx, AN_C0(%rax)
+    movl %r13d, AN_C1(%rax)
+    popq %rbx
+    jmp .Lpbx_loop
+.Lpbx_ok:
+    movl %ebx, %eax
+.Lpbx_ret:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# Bitwise AND parser (precedence: ^ < & < == !=)
+# In: none | Out: %eax = node idx or -1 on error
+cc_parse_bitand:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    call cc_parse_eq
+    testl %eax, %eax
+    js .Lpba_ret
+    movl %eax, %ebx
+.Lpba_loop:
+    call cc_cur_kind
+    cmpl $TOK_BIT_AND, %eax
+    jne .Lpba_ok
+    call cc_advance
+    movq %rax, %r12
+    call cc_parse_eq
+    testl %eax, %eax
+    js .Lpba_ret
+    movl %eax, %r13d
+    movl $NODE_BINARY, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpba_ret
+    movl %eax, %edi
+    pushq %rax
+    call cc_node_ptr
+    movl $TOK_BIT_AND, AN_FLAGS(%rax)
+    movl %ebx, AN_C0(%rax)
+    movl %r13d, AN_C1(%rax)
+    popq %rbx
+    jmp .Lpba_loop
+.Lpba_ok:
+    movl %ebx, %eax
+.Lpba_ret:
     popq %r13
     popq %r12
     popq %rbx
@@ -1663,7 +1806,7 @@ cc_parse_cmp:
     pushq %rbx
     pushq %r12
     pushq %r13
-    call cc_parse_add
+    call cc_parse_shift
     testl %eax, %eax
     js .Lpc_ret
     movl %eax, %ebx
@@ -1677,7 +1820,7 @@ cc_parse_cmp:
 .Lpc_take:
     call cc_advance
     movq %rax, %r12
-    call cc_parse_add
+    call cc_parse_shift
     testl %eax, %eax
     js .Lpc_ret
     movl %eax, %r13d
@@ -1700,6 +1843,52 @@ cc_parse_cmp:
 .Lpc_ok:
     movl %ebx, %eax
 .Lpc_ret:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# Shift parser (precedence: < <= > >= < << >> < + -)
+# In: none | Out: %eax = node idx or -1 on error
+cc_parse_shift:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    call cc_parse_add
+    testl %eax, %eax
+    js .Lpsh_ret
+    movl %eax, %ebx
+.Lpsh_loop:
+    call cc_cur_kind
+    cmpl $TOK_SHL, %eax; je .Lpsh_take
+    cmpl $TOK_SHR, %eax; je .Lpsh_take
+    jmp .Lpsh_ok
+.Lpsh_take:
+    call cc_advance
+    movq %rax, %r12
+    call cc_parse_add
+    testl %eax, %eax
+    js .Lpsh_ret
+    movl %eax, %r13d
+    movl $NODE_BINARY, %edi
+    movl TK_LINE(%r12), %esi
+    movl TK_COL(%r12), %edx
+    movl TK_LEN(%r12), %ecx
+    call cc_new_node
+    testl %eax, %eax
+    js .Lpsh_ret
+    movl %eax, %edi
+    pushq %rax
+    call cc_node_ptr
+    movl TK_KIND(%r12), %ecx
+    movl %ecx, AN_FLAGS(%rax)
+    movl %ebx, AN_C0(%rax)
+    movl %r13d, AN_C1(%rax)
+    popq %rbx
+    jmp .Lpsh_loop
+.Lpsh_ok:
+    movl %ebx, %eax
+.Lpsh_ret:
     popq %r13
     popq %r12
     popq %rbx
@@ -1796,8 +1985,9 @@ cc_parse_mul:
 
 cc_parse_unary:
     call cc_cur_kind
-    cmpl $TOK_MINUS, %eax; je .Lpu_take
-    cmpl $TOK_NOT, %eax;   je .Lpu_take
+    cmpl $TOK_MINUS, %eax;   je .Lpu_take
+    cmpl $TOK_NOT, %eax;     je .Lpu_take
+    cmpl $TOK_BIT_NOT, %eax; je .Lpu_take
     jmp cc_parse_primary
 .Lpu_take:
     pushq %rbx

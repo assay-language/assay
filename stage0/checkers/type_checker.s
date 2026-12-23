@@ -75,6 +75,12 @@
 .equ TOK_AND,         59
 .equ TOK_OR,          60
 .equ TOK_NOT,         61
+.equ TOK_BIT_AND,     64
+.equ TOK_BIT_OR,      65
+.equ TOK_BIT_XOR,     66
+.equ TOK_BIT_NOT,     67
+.equ TOK_SHL,         68
+.equ TOK_SHR,         69
 
 # Symbol offsets (64 B)
 .equ SY_KIND,         0
@@ -621,10 +627,12 @@ tc_check_expr:
     jmp .Ltce_done
 
 .Ltce_unary:
-    movl AN_FLAGS(%r12), %ebp    # TOK_MINUS or TOK_NOT
+    movl AN_FLAGS(%r12), %ebp    # TOK_MINUS, TOK_NOT, or TOK_BIT_NOT
     movl AN_C0(%r12), %edi
     cmpl $TOK_NOT, %ebp
     je .Ltce_un_not
+    cmpl $TOK_BIT_NOT, %ebp
+    je .Ltce_un_bnot
 
     # Unary '-'
     movl %r13d, %esi             # propagate expected (so -1 targeting u8 triggers E204!)
@@ -718,14 +726,55 @@ tc_check_expr:
     movl $TYPE_BOOL, %eax
     jmp .Ltce_done
 
+.Ltce_un_bnot:
+    movl %r13d, %esi
+    movl $1, %edx
+    call tc_check_expr
+    cmpl $TYPE_ERR, %eax
+    je .Ltce_ret_err
+    movl %eax, %r15d
+    movl %eax, %edi
+    call tc_is_numeric
+    testl %eax, %eax
+    jnz .Ltce_bnot_ok
+    movl $202, %edi
+    movl $DIAG_TYPE, %esi
+    movl AN_LINE(%r12), %edx
+    movl AN_COL(%r12), %ecx
+    movl AN_LEN(%r12), %r8d
+    leaq det_un_num(%rip), %r9
+    call diag_add_error
+    jmp .Ltce_ret_err
+.Ltce_bnot_ok:
+    movl AN_C0(%r12), %edi
+    call tc_type_ptr
+    xorl %ecx, %ecx
+    xorq %r8, %r8
+    cmpl $0, TE_CONST_EXPR(%rax)
+    je .Ltce_bnot_store
+    movl $1, %ecx
+    movq TE_CONST_VAL(%rax), %r8
+    notq %r8
+    cmpl $TYPE_U8, %r15d
+    jne .Ltce_bnot_store
+    andq $0xff, %r8
+.Ltce_bnot_store:
+    movl %ebx, %edi
+    movl %r15d, %esi
+    xorl %edx, %edx
+    call tc_write_type
+    movl %r15d, %eax
+    jmp .Ltce_done
+
 .Ltce_binary:
     movl AN_FLAGS(%r12), %ebp    # TOK_* operator
-    # Check left first with expected_type for arithmetic/none for cmp/bool
+    # Check left first with expected_type for arith/bitwise, none for eq/cmp, bool for logic
     movl $TYPE_ERR, %esi
     cmpl $TOK_AND, %ebp; je .Ltce_bin_lexp_b
     cmpl $TOK_OR,  %ebp; je .Ltce_bin_lexp_b
     movl %r13d, %esi
-    cmpl $TOK_EQ, %ebp; jge .Ltce_bin_lexp_n
+    cmpl $TOK_EQ, %ebp; jl .Ltce_bin_lgo
+    cmpl $TOK_GE, %ebp; jle .Ltce_bin_lexp_n
     jmp .Ltce_bin_lgo
 .Ltce_bin_lexp_b:
     movl $TYPE_BOOL, %esi
@@ -835,10 +884,20 @@ tc_check_expr:
     cmpl $TOK_STAR,    %ebp; je .Lf_mul
     cmpl $TOK_SLASH,   %ebp; je .Lf_div
     cmpl $TOK_PERCENT, %ebp; je .Lf_mod
+    cmpl $TOK_BIT_AND, %ebp; je .Lf_band
+    cmpl $TOK_BIT_OR,  %ebp; je .Lf_bor
+    cmpl $TOK_BIT_XOR, %ebp; je .Lf_bxor
+    cmpl $TOK_SHL,     %ebp; je .Lf_shl
+    cmpl $TOK_SHR,     %ebp; je .Lf_shr
     jmp .Ltce_bin_store
-.Lf_add: addq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_store
-.Lf_sub: subq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_store
-.Lf_mul: imulq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_store
+.Lf_add:  addq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
+.Lf_sub:  subq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
+.Lf_mul:  imulq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
+.Lf_band: andq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
+.Lf_bor:  orq  %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
+.Lf_bxor: xorq %r9, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
+.Lf_shl:  movq %r9, %rcx; shlq %cl, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
+.Lf_shr:  movq %r9, %rcx; shrq %cl, %rax; movq %rax, %r8; movl $1, %ecx; jmp .Ltce_bin_mask
 .Lf_div:
     testq %r9, %r9
     jz .Ltce_bin_store           # leave unfolded for memory_checker E301!
@@ -846,7 +905,7 @@ tc_check_expr:
     idivq %r9
     movq %rax, %r8
     movl $1, %ecx
-    jmp .Ltce_bin_store
+    jmp .Ltce_bin_mask
 .Lf_mod:
     testq %r9, %r9
     jz .Ltce_bin_store           # leave unfolded for memory_checker E302!
@@ -854,6 +913,10 @@ tc_check_expr:
     idivq %r9
     movq %rdx, %r8
     movl $1, %ecx
+.Ltce_bin_mask:
+    cmpl $TYPE_U8, 8(%rsp)
+    jne .Ltce_bin_store
+    andq $0xff, %r8
 .Ltce_bin_store:
     movl %ebx, %edi
     movl 8(%rsp), %esi
@@ -996,7 +1059,7 @@ det_cond_bool: .asciz "expected 'bool'"
 det_void_ret:  .asciz "function returns 'void'"
 det_write_i64: .asciz "expected 'i64'"
 det_u8_range:  .asciz "valid range is 0..255"
-det_un_num:    .asciz "unary '-' requires i64 or u8"
+det_un_num:    .asciz "unary '-' or '~' requires i64 or u8"
 det_un_bool:   .asciz "unary '!' requires bool"
 det_bin_mis:   .asciz "incompatible operand types"
 
