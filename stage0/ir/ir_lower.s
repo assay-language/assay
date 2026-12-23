@@ -193,6 +193,7 @@
 .equ OP_FILE_READ,    41
 .equ OP_FILE_WRITE,   42
 .equ OP_FILE_CLOSE,   43
+.equ OP_WRITE_BYTE,   44
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -1461,6 +1462,21 @@ il_lower_expr:
     cmpl $-102, %r15d
     je .Lle_bi_go
     movl $OP_FILE_WRITE, %edi
+    cmpl $-106, %r15d
+    je .Lle_bi_go
+    # OP_WRITE_BYTE (-108): void, src1 = u8 byte slot, dst = -1
+    movl $OP_WRITE_BYTE, %edi
+    movl $TYPE_U8, %esi
+    movl $-1, %edx
+    movl 16(%rsp), %ecx
+    xorl %r8d, %r8d
+    movl AN_LINE(%r12), %r9d
+    subq $16, %rsp
+    movq $0, 0(%rsp)
+    call il_emit
+    addq $16, %rsp
+    movl $-1, %eax
+    jmp .Lle_done
 .Lle_bi_go:
     movl $TYPE_I64, %esi
     movl AN_LINE(%r12), %r9d
@@ -1606,6 +1622,7 @@ ir_dump:
     cmpl $OP_FILE_OPEN_W, %eax; je .Lid_un
     cmpl $OP_FILE_READ, %eax;   je .Lid_un
     cmpl $OP_FILE_CLOSE, %eax;  je .Lid_un
+    cmpl $OP_WRITE_BYTE, %eax;  je .Lid_ret
     # Binary: tDST = tSRC1, tSRC2
     movl $FD_OUT, %edi; movl $'t', %esi; call io_write_char
     movl $FD_OUT, %edi; movl IR_DST(%r13), %esi; call io_write_u64
@@ -1719,7 +1736,7 @@ ir_dump:
 
 .Lid_op_name:
     cmpl $1,  %edi; jl .Lon_bad
-    cmpl $43, %edi; ja .Lon_bad
+    cmpl $44, %edi; ja .Lon_bad
     decl %edi
     leaq op_names(%rip), %rax
     movq (%rax, %rdi, 8), %rax
@@ -1804,6 +1821,7 @@ on_40: .asciz "FILE_OPENW"
 on_41: .asciz "FILE_READ "
 on_42: .asciz "FILE_WRITE"
 on_43: .asciz "FILE_CLOSE"
+on_44: .asciz "WRITE_BYTE"
 on_bad:.asciz "INVALID   "
 
 .align 8
@@ -1813,6 +1831,6 @@ op_names:
     .quad on_17, on_18, on_19, on_20, on_21, on_22, on_23, on_24
     .quad on_25, on_26, on_27, on_28, on_29, on_30, on_31, on_32
     .quad on_33, on_34, on_35, on_36, on_37, on_38, on_39, on_40
-    .quad on_41, on_42, on_43
+    .quad on_41, on_42, on_43, on_44
 
 .section .note.GNU-stack,"",@progbits

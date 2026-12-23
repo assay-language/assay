@@ -79,6 +79,7 @@
 .equ OP_FILE_READ,    41
 .equ OP_FILE_WRITE,   42
 .equ OP_FILE_CLOSE,   43
+.equ OP_WRITE_BYTE,   44
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -293,6 +294,7 @@ cg_emit_op:
     cmpl $OP_FILE_READ,  %eax; je .Lco_file_rd
     cmpl $OP_FILE_WRITE, %eax; je .Lco_file_wr
     cmpl $OP_FILE_CLOSE, %eax; je .Lco_file_cl
+    cmpl $OP_WRITE_BYTE, %eax; je .Lco_wbyte
     cmpl $OP_EQ, %eax
     jb .Lco_ok
     cmpl $OP_GE, %eax
@@ -585,6 +587,11 @@ cg_emit_op:
     movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
     leaq cg_call_fcl(%rip), %rdi; call asm_emit_cstr
     movl IR_DST(%rbx), %edi; call cg_emit_store_rax
+    jmp .Lco_ok
+
+.Lco_wbyte:
+    movl IR_SRC1(%rbx), %edi; call cg_emit_load_rax
+    leaq cg_call_wbyte(%rip), %rdi; call asm_emit_cstr
 
 .Lco_ok:
     # Return last asm_emit overflow flag? Simple check against OUT_ASM_CAP:
@@ -1004,12 +1011,23 @@ cg_rt_file:
     .ascii "    movl $3, %eax\n"
     .ascii "    syscall\n"
     .ascii "    ret\n\n"
+    .ascii "rt_write_byte:\n"
+    .ascii "    subq $8, %rsp\n"
+    .ascii "    movb %dil, (%rsp)\n"
+    .ascii "    movq %rsp, %rsi\n"
+    .ascii "    movl $1, %edx\n"
+    .ascii "    movl $1, %edi\n"
+    .ascii "    movl $1, %eax\n"
+    .ascii "    syscall\n"
+    .ascii "    addq $8, %rsp\n"
+    .ascii "    ret\n\n"
 
 cg_call_for: .asciz "    movq %rax, %rdi\n    call rt_file_open_read\n"
 cg_call_fow: .asciz "    movq %rax, %rdi\n    call rt_file_open_write\n"
 cg_call_frd: .asciz "    movq %rax, %rdi\n    call rt_file_read\n"
 cg_call_fwr: .asciz "    movq %rax, %rdi\n    movq %rcx, %rsi\n    call rt_file_write\n"
 cg_call_fcl: .asciz "    movq %rax, %rdi\n    call rt_file_close\n"
+cg_call_wbyte:.asciz "    movq %rax, %rdi\n    call rt_write_byte\n"
 cg_bss_hdr:   .asciz ".section .bss\n"
 cg_align8:    .asciz ".align 8\n"
 cg_sarr_lbl:  .asciz "asy_sarr_"

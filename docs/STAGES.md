@@ -45,7 +45,7 @@
 - **Files:** `stage0/` pipeline stages + `stage0/checkers/verdict_checker.s` + `tests/`
 - **Task:** Add `file_open_read`, `file_open_write`, `file_read`, `file_write`, `file_close` + update Verdict syscall allowlist (`read`, `write`, `open`, `close`, `exit`); add test.
 
-### [ ] Stage 10 — v0.2 `stage0` Integration Check
+### [x] Stage 10 — v0.2 `stage0` Integration Check
 - **Files:** `build.sh`, `tests/`
 - **Task:** Add `write_byte(u8)` (if needed), support concatenating multi-file `compiler/` `.asy` sources, and verify all v0.1 + v0.2 tests pass.
 

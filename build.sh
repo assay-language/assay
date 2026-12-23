@@ -190,6 +190,28 @@ run_tests() {
     echo "all tests passed"
 }
 
+bundle_compiler() {
+    local comp_dir="$ROOT_DIR/compiler"
+    local out="${1:-$BUILD_DIR/compiler_bundle.asy}"
+    if [ ! -d "$comp_dir" ]; then
+        echo "compiler/ not created yet (nothing to bundle)." >&2
+        exit 1
+    fi
+    mkdir -p "$(dirname "$out")"
+    mapfile -t srcs < <(find "$comp_dir" -type f -name '*.asy' | sort)
+    if [ "${#srcs[@]}" -eq 0 ]; then
+        echo "No .asy files found in compiler/" >&2
+        exit 1
+    fi
+    : > "$out"
+    for f in "${srcs[@]}"; do
+        echo "// --- ${f#"$ROOT_DIR/"} ---" >> "$out"
+        cat "$f" >> "$out"
+        echo "" >> "$out"
+    done
+    echo "bundled ${#srcs[@]} file(s) -> $out"
+}
+
 case "$cmd" in
     build)
         build_stage0
@@ -200,12 +222,15 @@ case "$cmd" in
     check-layout)
         check_layout
         ;;
+    bundle-compiler)
+        bundle_compiler "${2:-}"
+        ;;
     clean)
         rm -rf "$BUILD_DIR"
         echo "cleaned build/"
         ;;
     *)
-        echo "Usage: ./build.sh [build|test|check-layout|clean]" >&2
+        echo "Usage: ./build.sh [build|test|check-layout|bundle-compiler|clean]" >&2
         exit 1
         ;;
 esac

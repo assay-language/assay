@@ -106,6 +106,7 @@
 .equ OP_FILE_READ,    41
 .equ OP_FILE_WRITE,   42
 .equ OP_FILE_CLOSE,   43
+.equ OP_WRITE_BYTE,   44
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -216,6 +217,7 @@ memory_checker_run:
     cmpl $OP_FILE_CLOSE, %eax; je .Lmc_ir_arg1
     cmpl $OP_ARG_BYTE,   %eax; je .Lmc_ir_arg2
     cmpl $OP_FILE_WRITE, %eax; je .Lmc_ir_arg2
+    cmpl $OP_WRITE_BYTE, %eax; je .Lmc_ir_write
     # Comparisons (OP_EQ..OP_GE): validate dst, src1, src2 and clear dst const
     cmpl $OP_EQ, %eax
     jb .Lmc_ir_next

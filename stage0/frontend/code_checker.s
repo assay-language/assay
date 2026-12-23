@@ -2864,8 +2864,19 @@ cc_find_builtin:
     movl $10, %edx
     call mem_eq
     testl %eax, %eax
-    jz .Lfb_none
+    jz .Lfb_chk_wb
     movl $-107, %eax
+    jmp .Lfb_ret
+.Lfb_chk_wb:
+    leaq source_buf(%rip), %rdi
+    movl %r12d, %eax
+    addq %rax, %rdi
+    leaq bi_write_byte(%rip), %rsi
+    movl $10, %edx
+    call mem_eq
+    testl %eax, %eax
+    jz .Lfb_none
+    movl $-108, %eax
     jmp .Lfb_ret
 .Lfb_none:
     xorl %eax, %eax
@@ -2884,6 +2895,7 @@ bi_file_open_w:.asciz "file_open_write"
 bi_file_read:  .asciz "file_read"
 bi_file_write: .asciz "file_write"
 bi_file_close: .asciz "file_close"
+bi_write_byte: .asciz "write_byte"
 .section .text
 
 # cc_sym_find_sarr(edi=name_off, esi=name_len) -> eax = sym_idx or -1

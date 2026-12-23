@@ -1241,7 +1241,8 @@ tc_check_expr:
     jmp .Ltce_call_argc
 
 .Ltce_builtin:
-    # -100: arg_count() -> 0; -101/-103/-104/-105/-107 -> 1; -102/-106 -> 2
+    # -100: arg_count() -> 0; -101/-103/-104/-105/-107/-108 -> 1; -102/-106 -> 2
+    movl %edi, 16(%rsp)          # save sentinel
     movl $0, %eax
     cmpl $-100, %edi
     je .Ltce_bi_exp
@@ -1269,13 +1270,22 @@ tc_check_expr:
 .Ltce_bi_loop:
     cmpl $-1, 8(%rsp)
     je .Ltce_bi_done
-    movl 8(%rsp), %edi
     movl $TYPE_I64, %esi
+    cmpl $-108, 16(%rsp)
+    jne .Ltce_bi_chk_t
+    movl $TYPE_U8, %esi
+.Ltce_bi_chk_t:
+    movl 8(%rsp), %edi
     movl $1, %edx
     call tc_check_expr
     cmpl $TYPE_ERR, %eax
     je .Ltce_bi_next
-    cmpl $TYPE_I64, %eax
+    movl $TYPE_I64, %ecx
+    cmpl $-108, 16(%rsp)
+    jne .Ltce_bi_cmp_t
+    movl $TYPE_U8, %ecx
+.Ltce_bi_cmp_t:
+    cmpl %ecx, %eax
     je .Ltce_bi_next
     movl 8(%rsp), %edi
     call tc_node_ptr
@@ -1294,7 +1304,10 @@ tc_check_expr:
     jmp .Ltce_bi_loop
 .Ltce_bi_done:
     movl $TYPE_I64, %ebp
-    jmp .Ltce_call_store
+    cmpl $-108, 16(%rsp)
+    jne .Ltce_call_store
+    movl $TYPE_VOID, %ebp
+    jmp .Ltce_call_ret_chk
 
 .Ltce_call_argc:
 

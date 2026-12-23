@@ -90,6 +90,7 @@
 .equ OP_FILE_READ,    41
 .equ OP_FILE_WRITE,   42
 .equ OP_FILE_CLOSE,   43
+.equ OP_WRITE_BYTE,   44
 
 # ---------------------------------------------------------------------------
 # Entry point
@@ -254,7 +255,7 @@ verdict_checker_run:
     # Opcode allowlist (E406)
     cmpl $OP_FUNC_BEGIN, %eax
     jb .Lvc_bad_op
-    cmpl $OP_FILE_CLOSE, %eax
+    cmpl $OP_WRITE_BYTE, %eax
     ja .Lvc_bad_op
 
     # Jump target checks (E402)
@@ -286,6 +287,7 @@ verdict_checker_run:
     cmpl $OP_FILE_CLOSE, %eax; je .Lvc_chk_arg1
     cmpl $OP_ARG_BYTE,   %eax; je .Lvc_chk_arg2
     cmpl $OP_FILE_WRITE, %eax; je .Lvc_chk_arg2
+    cmpl $OP_WRITE_BYTE, %eax; je .Lvc_chk_wbyte
     cmpl $OP_ADD, %eax
     jb .Lvc_op_next
     cmpl $OP_MOD, %eax
@@ -410,6 +412,9 @@ verdict_checker_run:
 
 .Lvc_chk_write:
     cmpl $TYPE_I64, IR_TYPE(%rcx); je .Lvc_wr_slot
+    call vc_err_type
+.Lvc_chk_wbyte:
+    cmpl $TYPE_U8, IR_TYPE(%rcx); je .Lvc_wr_slot
     call vc_err_type
 .Lvc_wr_slot:
     movq 16(%rsp), %rcx
