@@ -136,8 +136,8 @@ function cg_emit_mnemonic_op(op: i64): void {
         return;
     }
     if (op == 30) {
-        // sarq %cl, %rax
-        cg_b(115); cg_b(97); cg_b(114); cg_b(113); cg_sp();
+        // shrq %cl, %rax (logical right shift)
+        cg_b(115); cg_b(104); cg_b(114); cg_b(113); cg_sp();
         cg_b(37); cg_b(99); cg_b(108); cg_cm(); cg_rax(); cg_nl();
         return;
     }
@@ -229,6 +229,11 @@ function cg_emit_func_ir(fid: i64): void {
         if (op == 28) {
             cg_load_rax(s1);
             cg_b(110); cg_b(111); cg_b(116); cg_b(113); cg_sp(); cg_rax(); cg_nl();
+            if (ty == 2) {
+                // andq $255, %rax
+                cg_b(97); cg_b(110); cg_b(100); cg_b(113); cg_sp();
+                cg_b(36); cg_int(255); cg_cm(); cg_rax(); cg_nl();
+            }
             cg_store_rax(dst);
         }
         if (op == 19) {

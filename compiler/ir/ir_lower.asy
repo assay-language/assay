@@ -431,6 +431,49 @@ function ir_lower_run(): i64 {
                 par = ast_next(par);
             }
 
+            // Emit static array initializers at entry to main
+            if (fid == g_state[10]) {
+                var sd: i64 = ast_c0(g_state[7]);
+                while (sd >= 0) {
+                    if (ast_kind(sd) == 14) {
+                        var sdnp: i64 = ast_val(sd);
+                        var sdsid: i64 = sym_lookup(cc_lo(sdnp), cc_hi(sdnp), 0 - 1);
+                        if (sdsid >= 0) {
+                            var sdbase: i64 = sym_buf[sdsid * 8 + 2];
+                            var sdty: i64 = sym_buf[sdsid * 8 + 1];
+                            var sdlen: i64 = cc_lo(sym_buf[sdsid * 8 + 7]);
+                            var sdinit: i64 = ast_c0(sd);
+                            if (sdinit >= 0 && ast_kind(sdinit) == 27) {
+                                var sdel: i64 = ast_c0(sdinit);
+                                var sdei: i64 = 0;
+                                while (sdel >= 0) {
+                                    var sdislot: i64 = ir_new_slot();
+                                    ir_emit(4, 1, sdislot, 0 - 1, 0 - 1, sdei);
+                                    var sdvslot: i64 = ir_lower_expr(sdel, fid);
+                                    ir_emit(35, sdty, sdbase, sdislot, sdvslot, sdlen);
+                                    sdei = sdei + 1;
+                                    sdel = ast_next(sdel);
+                                }
+                            }
+                            if (sdinit >= 0 && ast_kind(sdinit) == 28) {
+                                var sdfexpr: i64 = ast_c0(sdinit);
+                                if (!(ast_kind(sdfexpr) == 20 && ast_val(sdfexpr) == 0)) {
+                                    var sdfval: i64 = ir_lower_expr(sdfexpr, fid);
+                                    var sdfi: i64 = 0;
+                                    while (sdfi < sdlen) {
+                                        var sdfislot: i64 = ir_new_slot();
+                                        ir_emit(4, 1, sdfislot, 0 - 1, 0 - 1, sdfi);
+                                        ir_emit(35, sdty, sdbase, sdfislot, sdfval, sdlen);
+                                        sdfi = sdfi + 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    sd = ast_next(sd);
+                }
+            }
+
             ir_lower_stmt(ast_c1(cur), fid);
             ir_emit(2, ast_type(cur), fid, 0 - 1, 0 - 1, 0);
 
