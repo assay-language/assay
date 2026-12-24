@@ -122,6 +122,32 @@ function tc_check_builtin_args(bid: i64, args: i64, line: i64, col: i64, len: i6
         if (tc_check_expr(a1, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a1), ast_col(a1), ast_len(a1)); }
         return 1;
     }
+    // load_u8(addr: i64) -> u8
+    if (bid == 0 - 116) {
+        if (argc != 1) { diag_add_error(219, 2, line, col, len); return 2; }
+        if (tc_check_expr(a0, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
+        return 2;
+    }
+    // store_u8(addr: i64, val: u8) -> void
+    if (bid == 0 - 117) {
+        if (argc != 2) { diag_add_error(219, 2, line, col, len); return 0; }
+        if (tc_check_expr(a0, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
+        if (tc_check_expr(a1, 2, g_state[28]) != 2) { diag_add_error(219, 2, ast_line(a1), ast_col(a1), ast_len(a1)); }
+        return 0;
+    }
+    // load_i64(addr: i64) -> i64
+    if (bid == 0 - 118) {
+        if (argc != 1) { diag_add_error(219, 2, line, col, len); return 1; }
+        if (tc_check_expr(a0, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
+        return 1;
+    }
+    // store_i64(addr: i64, val: i64) -> void
+    if (bid == 0 - 119) {
+        if (argc != 2) { diag_add_error(219, 2, line, col, len); return 0; }
+        if (tc_check_expr(a0, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
+        if (tc_check_expr(a1, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a1), ast_col(a1), ast_len(a1)); }
+        return 0;
+    }
     return 0;
 }
 

@@ -235,7 +235,7 @@ function a64e_emit_func(fid: i64): void {
             if (ty == 2) { e64_u32(941647872 | (10 << 16) | (11 << 5) | 9); }   // strb idx
             else { e64_u32(4162877440 | (10 << 16) | (11 << 5) | 9); }          // str idx
         }
-        if ((op >= 36 && op <= 46) || (op >= 48 && op <= 51)) {
+        if ((op >= 36 && op <= 46) || (op >= 48 && op <= 55)) {
             var bbase: i64 = arg_sp - s1;
             if (bbase < 0) { bbase = 0; }
             var bi: i64 = 0;
@@ -553,6 +553,16 @@ function a64e_emit_rt_helpers(): void {
 
     e64_rt_off[51] = e64_state[0];
     a64e_mov_imm(8, 215); e64_u32(3556769793); e64_u32(3596551104);
+
+    // [52] load_u8, [53] store_u8, [54] load_i64, [55] store_i64
+    e64_rt_off[52] = e64_state[0];
+    e64_u32(960495616);  e64_u32(3596551104); // ldrb w0, [x0]; ret
+    e64_rt_off[53] = e64_state[0];
+    e64_u32(956301313);  e64_u32(3596551104); // strb w1, [x0]; ret
+    e64_rt_off[54] = e64_state[0];
+    e64_u32(4181721088); e64_u32(3596551104); // ldr x0, [x0]; ret
+    e64_rt_off[55] = e64_state[0];
+    e64_u32(4177526785); e64_u32(3596551104); // str x1, [x0]; ret
     return;
 }
 

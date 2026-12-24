@@ -470,11 +470,23 @@ function cc_find_builtin(off: i64, len: i64): i64 {
     if (len == 7 && cc_kw_match4(off, 115, 116, 114, 95) && cc_kw_match3(off + 4, 108, 101, 110)) {
         return 0 - 109; // str_len
     }
+    if (len == 7 && cc_kw_match4(off, 108, 111, 97, 100) && cc_kw_match3(off + 4, 95, 117, 56)) {
+        return 0 - 116; // load_u8
+    }
     if (len == 8 && cc_kw_match4(off, 97, 114, 103, 95) && cc_kw_match4(off + 4, 98, 121, 116, 101)) {
         return 0 - 102; // arg_byte
     }
     if (len == 8 && cc_kw_match4(off, 115, 116, 114, 95) && cc_kw_match4(off + 4, 98, 121, 116, 101)) {
         return 0 - 110; // str_byte
+    }
+    if (len == 8 && cc_kw_match4(off, 115, 116, 111, 114) && cc_kw_match4(off + 4, 101, 95, 117, 56)) {
+        return 0 - 117; // store_u8
+    }
+    if (len == 8 && cc_kw_match4(off, 108, 111, 97, 100) && cc_kw_match4(off + 4, 95, 105, 54, 52)) {
+        return 0 - 118; // load_i64
+    }
+    if (len == 9 && cc_kw_match5(off, 115, 116, 111, 114, 101) && cc_kw_match4(off + 5, 95, 105, 54, 52)) {
+        return 0 - 119; // store_i64
     }
     if (len == 9) {
         if (cc_kw_match4(off, 97, 114, 103, 95) && cc_kw_match5(off + 4, 99, 111, 117, 110, 116)) {
