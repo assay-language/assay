@@ -93,7 +93,8 @@ build_stage0_fallback() {
 }
 
 get_seed_compiler() {
-    if [ -x "$SEED_BIN" ]; then
+    if [ -f "$SEED_BIN" ]; then
+        chmod +x "$SEED_BIN" 2>/dev/null || true
         echo "$SEED_BIN"
         return 0
     fi
