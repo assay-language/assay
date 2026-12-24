@@ -34,7 +34,7 @@
 - **Files:** `compiler/ir/ir_lower.asy`, `compiler/checkers/verdict_checker.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Expose bare Linux `mmap`/`munmap` primitives and add them to the Final Verdict syscall allowlist so allocators, growable lists, and compiler arenas can be built in pure Assay on top.
 
-### [ ] Stage 6 — v0.3 Frozen Bootstrap & Verification
+### [~] Stage 6 — v0.3 Frozen Bootstrap & Verification
 - **Files:** `build.sh`, `tests/`, `README.md`, `docs/STAGES.md`
 - **Task:** Run `./build.sh check-layout`, `./build.sh bootstrap` (`assay2 == assay3` byte-for-byte), `./build.sh test`, and `./build.sh save-seed`.
 
