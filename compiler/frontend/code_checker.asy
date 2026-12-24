@@ -88,6 +88,7 @@ function cc_keyword_kind(off: i64, len: i64): i64 {
     }
     if (len == 3) {
         if (cc_kw_match3(off, 118, 97, 114)) { return 11; } // var
+        if (cc_kw_match3(off, 102, 111, 114)) { return 28; } // for
         if (cc_kw_match3(off, 105, 54, 52)) { return 22; }  // i64
         if (cc_kw_match3(off, 115, 116, 114)) { return 27; } // str
         return 1;
@@ -902,6 +903,112 @@ function cc_parse_stmt(): i64 {
         }
         return whn;
     }
+    if (k == 28) {
+        cc_advance();
+        cc_expect(40, 102);
+        // Optional init: ; | var/const decl | ident = expr; | ident[idx] = expr;
+        var finit: i64 = 0 - 1;
+        var ik: i64 = cc_peek();
+        if (ik == 45) {
+            cc_advance();
+        } else {
+            if (ik == 11 || ik == 12) {
+                var fisc: i64 = 0;
+                if (ik == 12) { fisc = 1; }
+                finit = cc_parse_var_decl(fisc);
+            } else {
+                var ip: i64 = g_state[32];
+                var iline: i64 = tk_line(ip);
+                var icol: i64 = tk_col(ip);
+                var ioff: i64 = tk_off(ip);
+                var ilen: i64 = tk_len(ip);
+                cc_expect(1, 102);
+                if (cc_peek() == 62) {
+                    cc_advance();
+                    var iaidx: i64 = cc_parse_expr();
+                    cc_expect(63, 102);
+                    cc_expect(47, 102);
+                    var iarhs: i64 = cc_parse_expr();
+                    cc_expect(45, 103);
+                    finit = ast_alloc(15, iline, icol, ilen);
+                    if (finit >= 0) {
+                        ast_set_c0(finit, iaidx);
+                        ast_set_c1(finit, iarhs);
+                        ast_set_val(finit, cc_pack(ioff, ilen));
+                    }
+                } else {
+                    cc_expect(47, 102);
+                    var irhs: i64 = cc_parse_expr();
+                    cc_expect(45, 103);
+                    finit = ast_alloc(6, iline, icol, ilen);
+                    if (finit >= 0) {
+                        ast_set_c0(finit, irhs);
+                        ast_set_val(finit, cc_pack(ioff, ilen));
+                    }
+                }
+            }
+        }
+        // Optional condition: defaults to true
+        var fcond: i64 = 0 - 1;
+        if (cc_peek() == 45) {
+            fcond = ast_alloc(21, line, col, 1);
+            if (fcond >= 0) { ast_set_val(fcond, 1); }
+            cc_advance();
+        } else {
+            fcond = cc_parse_expr();
+            cc_expect(45, 103);
+        }
+        // Optional step (no trailing semicolon): ident = expr | ident[idx] = expr
+        var fstep: i64 = 0 - 1;
+        if (cc_peek() != 41) {
+            var sp: i64 = g_state[32];
+            var sline: i64 = tk_line(sp);
+            var scol: i64 = tk_col(sp);
+            var soff: i64 = tk_off(sp);
+            var slen: i64 = tk_len(sp);
+            cc_expect(1, 102);
+            if (cc_peek() == 62) {
+                cc_advance();
+                var saidx: i64 = cc_parse_expr();
+                cc_expect(63, 102);
+                cc_expect(47, 102);
+                var sarhs: i64 = cc_parse_expr();
+                fstep = ast_alloc(15, sline, scol, slen);
+                if (fstep >= 0) {
+                    ast_set_c0(fstep, saidx);
+                    ast_set_c1(fstep, sarhs);
+                    ast_set_val(fstep, cc_pack(soff, slen));
+                }
+            } else {
+                cc_expect(47, 102);
+                var srhs: i64 = cc_parse_expr();
+                fstep = ast_alloc(6, sline, scol, slen);
+                if (fstep >= 0) {
+                    ast_set_c0(fstep, srhs);
+                    ast_set_val(fstep, cc_pack(soff, slen));
+                }
+            }
+        }
+        cc_expect(41, 102);
+        g_state[35] = g_state[35] + 1;
+        var fbody: i64 = cc_parse_block();
+        g_state[35] = g_state[35] - 1;
+        var fwhn: i64 = ast_alloc(8, line, col, 3);
+        if (fwhn >= 0) {
+            ast_set_c0(fwhn, fcond);
+            ast_set_c1(fwhn, fbody);
+            ast_set_c2(fwhn, fstep);
+        }
+        if (finit >= 0) {
+            var fblk: i64 = ast_alloc(4, line, col, 3);
+            if (fblk >= 0) {
+                ast_set_next(finit, fwhn);
+                ast_set_c0(fblk, finit);
+            }
+            return fblk;
+        }
+        return fwhn;
+    }
     if (k == 1) {
         cc_advance();
         var off: i64 = tk_off(p);
@@ -1116,6 +1223,7 @@ function cc_resolve_stmt(id: i64, func_id: i64, depth: i64): void {
     if (k == 8) {
         cc_resolve_expr(ast_c0(id), func_id);
         cc_resolve_stmt(ast_c1(id), func_id, depth);
+        if (ast_c2(id) >= 0) { cc_resolve_stmt(ast_c2(id), func_id, depth); }
         return;
     }
     return;

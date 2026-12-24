@@ -475,6 +475,7 @@ function tc_check_stmt(id: i64, func_id: i64, ret_ty: i64): void {
             diag_add_error(201, 2, ast_line(ast_c0(id)), ast_col(ast_c0(id)), ast_len(ast_c0(id)));
         }
         tc_check_stmt(ast_c1(id), func_id, ret_ty);
+        if (ast_c2(id) >= 0) { tc_check_stmt(ast_c2(id), func_id, ret_ty); }
         return;
     }
     if (k == 11) {

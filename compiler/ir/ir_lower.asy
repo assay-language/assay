@@ -318,11 +318,14 @@ function ir_lower_stmt(id: i64, func_id: i64): void {
     }
 
     if (k == 8) {
+        var step_s: i64 = ast_c2(id);
         var l_top: i64 = ir_new_label();
+        var l_cnt: i64 = l_top;
+        if (step_s >= 0) { l_cnt = ir_new_label(); }
         var l_brk: i64 = ir_new_label();
         var dp: i64 = g_state[35];
         if (dp < 32) {
-            ir_cnt_lbl[dp] = l_top;
+            ir_cnt_lbl[dp] = l_cnt;
             ir_brk_lbl[dp] = l_brk;
             g_state[35] = dp + 1;
         }
@@ -330,6 +333,10 @@ function ir_lower_stmt(id: i64, func_id: i64): void {
         var wc: i64 = ir_lower_expr(ast_c0(id), func_id);
         ir_emit(20, 3, l_brk, wc, 0 - 1, 0);
         ir_lower_stmt(ast_c1(id), func_id);
+        if (step_s >= 0) {
+            ir_emit(3, 0, l_cnt, 0 - 1, 0 - 1, 0);
+            ir_lower_stmt(step_s, func_id);
+        }
         ir_emit(19, 0, l_top, 0 - 1, 0 - 1, 0);
         ir_emit(3, 0, l_brk, 0 - 1, 0 - 1, 0);
         if (dp < 32) { g_state[35] = dp; }

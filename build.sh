@@ -250,7 +250,7 @@ run_tests() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass"; do
+    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
         if [ -d "$ROOT_DIR/tests/$d" ]; then
             for f in "$ROOT_DIR/tests/$d"/*.asy; do
                 [ -e "$f" ] || continue
@@ -349,7 +349,7 @@ run_tests_arm64() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass"; do
+    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
         if [ -d "$ROOT_DIR/tests/$d" ]; then
             for f in "$ROOT_DIR/tests/$d"/*.asy; do
                 [ -e "$f" ] || continue
@@ -422,7 +422,7 @@ run_tests_elf64() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass"; do
+    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
         if [ -d "$ROOT_DIR/tests/$d" ]; then
             for f in "$ROOT_DIR/tests/$d"/*.asy; do
                 [ -e "$f" ] || continue
@@ -500,7 +500,7 @@ run_tests_elf64_arm64() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass"; do
+    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
         if [ -d "$ROOT_DIR/tests/$d" ]; then
             for f in "$ROOT_DIR/tests/$d"/*.asy; do
                 [ -e "$f" ] || continue
