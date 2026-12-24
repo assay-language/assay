@@ -467,6 +467,9 @@ function cc_find_builtin(off: i64, len: i64): i64 {
     if (len == 7 && cc_kw_match4(off, 108, 111, 97, 100) && cc_kw_match3(off + 4, 95, 117, 56)) {
         return 0 - 116; // load_u8
     }
+    if (len == 7 && cc_kw_match4(off, 115, 121, 115, 99) && cc_kw_match3(off + 4, 97, 108, 108)) {
+        return 0 - 120; // syscall
+    }
     if (len == 8 && cc_kw_match4(off, 97, 114, 103, 95) && cc_kw_match4(off + 4, 98, 121, 116, 101)) {
         return 0 - 102; // arg_byte
     }

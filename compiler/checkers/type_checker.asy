@@ -148,6 +148,18 @@ function tc_check_builtin_args(bid: i64, args: i64, line: i64, col: i64, len: i6
         if (tc_check_expr(a1, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a1), ast_col(a1), ast_len(a1)); }
         return 0;
     }
+    // syscall(num: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64) -> i64
+    if (bid == 0 - 120) {
+        if (argc != 6) { diag_add_error(219, 2, line, col, len); return 1; }
+        var scur: i64 = args;
+        while (scur >= 0) {
+            if (tc_check_expr(scur, 1, g_state[28]) != 1) {
+                diag_add_error(219, 2, ast_line(scur), ast_col(scur), ast_len(scur));
+            }
+            scur = ast_next(scur);
+        }
+        return 1;
+    }
     return 0;
 }
 

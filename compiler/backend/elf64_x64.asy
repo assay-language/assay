@@ -606,7 +606,7 @@ function e64_emit_func(fid: i64): void {
                 e64_u8(72); e64_u8(137); e64_u8(4); e64_u8(202); // mov %rax, (%rdx,%rcx,8)
             }
         }
-        if ((op >= 36 && op <= 46) || (op >= 48 && op <= 55)) {
+        if ((op >= 36 && op <= 46) || (op >= 48 && op <= 56)) {
             var bbase: i64 = arg_sp - s1;
             if (bbase < 0) { bbase = 0; }
             var bi: i64 = 0;
@@ -1049,6 +1049,17 @@ function e64_emit_rt_helpers(): void {
     // [55] rt_b55: store_i64(addr, val) -> void
     e64_rt_off[55] = e64_state[0];
     e64_u8(72); e64_u8(137); e64_u8(55);                 // movq %rsi, (%rdi)
+    e64_u8(195);                                         // ret
+
+    // [56] rt_b56: syscall(num, a1, a2, a3, a4, a5) -> i64
+    e64_rt_off[56] = e64_state[0];
+    e64_u8(72); e64_u8(137); e64_u8(248);                // movq %rdi, %rax
+    e64_u8(72); e64_u8(137); e64_u8(247);                // movq %rsi, %rdi
+    e64_u8(72); e64_u8(137); e64_u8(214);                // movq %rdx, %rsi
+    e64_u8(72); e64_u8(137); e64_u8(202);                // movq %rcx, %rdx
+    e64_u8(77); e64_u8(137); e64_u8(194);                // movq %r8, %r10
+    e64_u8(77); e64_u8(137); e64_u8(200);                // movq %r9, %r8
+    e64_u8(15); e64_u8(5);                               // syscall
     e64_u8(195);                                         // ret
     return;
 }
