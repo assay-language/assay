@@ -89,6 +89,7 @@ function cc_keyword_kind(off: i64, len: i64): i64 {
     if (len == 3) {
         if (cc_kw_match3(off, 118, 97, 114)) { return 11; } // var
         if (cc_kw_match3(off, 105, 54, 52)) { return 22; }  // i64
+        if (cc_kw_match3(off, 115, 116, 114)) { return 27; } // str
         return 1;
     }
     if (len == 4) {
@@ -232,6 +233,50 @@ function cc_lex(): bool {
                 col = col + 1;
             }
             if (!cc_emit_tok(2, line, ncol, nstart, pos - nstart, val)) { return false; }
+            continue;
+        }
+
+        // String literal "..." (escapes: \n, \\, \")
+        if (c == 34) {
+            var sstart: i64 = pos;
+            var sscol: i64 = col;
+            var closed: bool = false;
+            pos = pos + 1;
+            col = col + 1;
+            while (pos < slen) {
+                var sc: i64 = cc_src_byte(pos);
+                if (sc == 10) {
+                    break;
+                }
+                if (sc == 34) {
+                    pos = pos + 1;
+                    col = col + 1;
+                    closed = true;
+                    break;
+                }
+                if (sc == 92) {
+                    if (pos + 1 >= slen) {
+                        diag_add_error(101, 1, line, col, 1);
+                        pos = pos + 1;
+                        col = col + 1;
+                        break;
+                    }
+                    var esc: i64 = cc_src_byte(pos + 1);
+                    if (esc != 110 && esc != 92 && esc != 34) {
+                        diag_add_error(101, 1, line, col, 2);
+                    }
+                    pos = pos + 2;
+                    col = col + 2;
+                    continue;
+                }
+                pos = pos + 1;
+                col = col + 1;
+            }
+            if (!closed) {
+                diag_add_error(101, 1, line, sscol, pos - sstart);
+                continue;
+            }
+            if (!cc_emit_tok(3, line, sscol, sstart, pos - sstart, 0)) { return false; }
             continue;
         }
 
@@ -404,6 +449,7 @@ function cc_parse_type(): i64 {
     if (k == 23) { cc_advance(); return 2; } // u8
     if (k == 24) { cc_advance(); return 3; } // bool
     if (k == 25) { cc_advance(); return 0; } // void
+    if (k == 27) { cc_advance(); return 4; } // str
     var p: i64 = g_state[32];
     diag_add_error(104, 1, tk_line(p), tk_col(p), tk_len(p));
     return 0 - 1;
@@ -415,8 +461,14 @@ function cc_find_builtin(off: i64, len: i64): i64 {
     if (len == 7 && cc_kw_match4(off, 97, 114, 103, 95) && cc_kw_match3(off + 4, 108, 101, 110)) {
         return 0 - 101; // arg_len
     }
+    if (len == 7 && cc_kw_match4(off, 115, 116, 114, 95) && cc_kw_match3(off + 4, 108, 101, 110)) {
+        return 0 - 109; // str_len
+    }
     if (len == 8 && cc_kw_match4(off, 97, 114, 103, 95) && cc_kw_match4(off + 4, 98, 121, 116, 101)) {
         return 0 - 102; // arg_byte
+    }
+    if (len == 8 && cc_kw_match4(off, 115, 116, 114, 95) && cc_kw_match4(off + 4, 98, 121, 116, 101)) {
+        return 0 - 110; // str_byte
     }
     if (len == 9) {
         if (cc_kw_match4(off, 97, 114, 103, 95) && cc_kw_match5(off + 4, 99, 111, 117, 110, 116)) {
@@ -551,6 +603,13 @@ function cc_parse_primary(): i64 {
         if (nb < 0) { return 0 - 1; }
         if (k == 20) { ast_set_val(nb, 1); } else { ast_set_val(nb, 0); }
         return nb;
+    }
+    if (k == 3) {
+        cc_advance();
+        var ns: i64 = ast_alloc(29, line, col, len);
+        if (ns < 0) { return 0 - 1; }
+        ast_set_val(ns, cc_pack(tk_off(p), len));
+        return ns;
     }
     if (k == 40) {
         cc_advance();

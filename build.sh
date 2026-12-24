@@ -255,7 +255,7 @@ run_tests() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass"; do
+    for d in "pass" "v02_pass" "v03_pass"; do
         if [ -d "$ROOT_DIR/tests/$d" ]; then
             for f in "$ROOT_DIR/tests/$d"/*.asy; do
                 [ -e "$f" ] || continue

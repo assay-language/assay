@@ -119,6 +119,16 @@ function ir_lower_expr(id: i64, func_id: i64): i64 {
         return cslot;
     }
 
+    // NODE_STR_LIT
+    if (k == 29) {
+        var snp: i64 = ast_val(id);
+        var str_id: i64 = g_state[40];
+        g_state[40] = str_id + 1;
+        var sslot: i64 = ir_new_slot();
+        ir_emit(47, 4, sslot, cc_lo(snp), cc_hi(snp), str_id);
+        return sslot;
+    }
+
     // NODE_IDENT
     if (k == 22) {
         var np: i64 = ast_val(id);
@@ -377,6 +387,7 @@ function ir_lower_run(): i64 {
 
     g_state[11] = 0;
     g_state[36] = 0;
+    g_state[40] = 0;
 
     var cur: i64 = ast_c0(g_state[7]);
     var fid: i64 = 0;

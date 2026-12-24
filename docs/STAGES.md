@@ -17,7 +17,7 @@
 - **Files:** `compiler/core/memory.asy`, `compiler/core/io.asy`
 - **Task:** Bump fixed compiler buffer limits (especially `source_buf` from 256 KB to 1 MB+) so the compiler has headroom to grow before needing dynamic arenas.
 
-### [ ] Stage 3 — Minimal Strings (Locked)
+### [~] Stage 3 — Minimal Strings (Locked)
 - **Files:** `compiler/frontend/code_checker.asy`, `compiler/checkers/type_checker.asy`, `compiler/ir/ir_lower.asy`, `compiler/checkers/memory_checker.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Lock the 4 bare-minimum primitives so everything else can be built in pure Assay later:
   1. `"..."` string literals in `.rodata` stored as immutable `(ptr, len)` fat pointers (escapes: `\n`, `\\`, `\"`).

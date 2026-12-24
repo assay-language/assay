@@ -86,6 +86,19 @@ function tc_check_builtin_args(bid: i64, args: i64, line: i64, col: i64, len: i6
         if (tc_check_expr(a0, 2, g_state[28]) != 2) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
         return 0;
     }
+    // str_len(s: str) -> i64
+    if (bid == 0 - 109) {
+        if (argc != 1) { diag_add_error(219, 2, line, col, len); return 1; }
+        if (tc_check_expr(a0, 4, g_state[28]) != 4) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
+        return 1;
+    }
+    // str_byte(s: str, i: i64) -> u8
+    if (bid == 0 - 110) {
+        if (argc != 2) { diag_add_error(219, 2, line, col, len); return 2; }
+        if (tc_check_expr(a0, 4, g_state[28]) != 4) { diag_add_error(219, 2, ast_line(a0), ast_col(a0), ast_len(a0)); }
+        if (tc_check_expr(a1, 1, g_state[28]) != 1) { diag_add_error(219, 2, ast_line(a1), ast_col(a1), ast_len(a1)); }
+        return 2;
+    }
     return 0;
 }
 
@@ -159,6 +172,12 @@ function tc_check_expr(id: i64, expected_ty: i64, func_id: i64): i64 {
     if (k == 21) {
         ty_set(id, 3, 0, 1, ast_val(id));
         return 3;
+    }
+
+    // NODE_STR_LIT
+    if (k == 29) {
+        ty_set(id, 4, 0, 0, 0);
+        return 4;
     }
 
     // NODE_IDENT
@@ -248,7 +267,7 @@ function tc_check_expr(id: i64, expected_ty: i64, func_id: i64): i64 {
         }
         // Equality == !=
         if (bop == 53 || bop == 54) {
-            if (lt != rt) { diag_add_error(202, 2, line, col, len); }
+            if (lt != rt || lt == 4) { diag_add_error(202, 2, line, col, len); }
             ty_set(id, 3, 0, both_c, cv);
             return 3;
         }

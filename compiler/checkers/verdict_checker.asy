@@ -7,7 +7,7 @@ function vc_audit_ir(): bool {
     var i: i64 = 0;
     while (i < cnt) {
         var op: i64 = ir_op(i);
-        if (op < 1 || op > 44) {
+        if (op < 1 || op > 47) {
             diag_add_error(402, 4, 1, 1, 1);
             return false;
         }
@@ -16,6 +16,10 @@ function vc_audit_ir(): bool {
             return false;
         }
         if ((op == 31 || op == 32 || op == 33 || op == 34 || op == 35) && ir_imm(i) <= 0) {
+            diag_add_error(402, 4, 1, 1, 1);
+            return false;
+        }
+        if (op == 47 && (ir_dst(i) < 0 || ir_src1(i) < 0 || ir_src2(i) < 2 || ir_imm(i) < 0)) {
             diag_add_error(402, 4, 1, 1, 1);
             return false;
         }
