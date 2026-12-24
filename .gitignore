@@ -10,3 +10,9 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Ignored local docs
+docs/STAGE0.md
+docs/STAGES.md
+docs/FEATURES.md
+*.asy
