@@ -40,6 +40,26 @@
 
 ---
 
+## Post-v0.3 Backends & Tooling
+
+### [x] Linux ARM64 (`aarch64`) Assembly Backend
+- **Files:** `compiler/backend/codegen_arm64.asy`, `compiler/main.asy`, `build.sh`, `.github/workflows/ci.yml`
+- **Task:** Emit Linux AArch64 `.s` assembly via `--target=arm64`, assemble/link with `aarch64-linux-gnu-as`/`ld`, and verify under `qemu-aarch64` (**13/13** pass tests).
+
+### [x] Direct Linux x86_64 ELF64 Emitter
+- **Files:** `compiler/backend/elf64_x64.asy`, `compiler/main.asy`, `build.sh`, `.github/workflows/ci.yml`
+- **Task:** Emit standalone static Linux `x86_64` ELF64 executables directly via `--elf64` (zero `as`, zero `ld`, zero `libc`), verified (**13/13** pass tests).
+
+### [x] Direct Linux ARM64 ELF64 Emitter
+- **Files:** `compiler/backend/elf64_arm64.asy`, `compiler/main.asy`, `build.sh`, `.github/workflows/ci.yml`
+- **Task:** Emit standalone static Linux `aarch64` ELF64 executables directly via `--target=arm64 --elf64` (zero `as`, zero `ld`, zero `libc`), compacted to fit the 256-function compiler cap (245/256), verified under `qemu-aarch64` (**13/13** pass tests).
+
+### [x] Developer Tooling & Seed Tracking
+- **Files:** `build.sh`, `.gitignore`, `README.md`, `bootstrap/assay-seed`
+- **Task:** Add `./build.sh run <file.asy> [--target=arm64]`, track `bootstrap/assay-seed`, gitignore `archive/`, and verify **71/71** tests across all 4 suites (`test` 32/32, `test-arm64` 13/13, `test-elf64` 13/13, `test-elf64-arm64` 13/13).
+
+---
+
 ## Permanent Rules (Apply to Every Stage)
 - Zero C, C++, Python, Rust, Go, LLVM, or `libc`
 - **Max 5 files per folder** (verified by `./build.sh check-layout`)

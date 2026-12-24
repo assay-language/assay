@@ -28,6 +28,9 @@ jobs:
       - name: Run full test suite (self-hosted compiler)
         run: ./build.sh test
 
+      - name: Run standalone ELF64 pass test suite (no as/ld)
+        run: ./build.sh test-elf64
+
       - name: Install ARM64 cross-assembler & QEMU user emulator
         run: |
           sudo apt-get update
@@ -38,3 +41,6 @@ jobs:
 
       - name: Run ARM64 pass test suite (QEMU)
         run: ./build.sh test-arm64
+
+      - name: Run standalone ARM64 ELF64 pass test suite (QEMU, no as/ld)
+        run: ./build.sh test-elf64-arm64
