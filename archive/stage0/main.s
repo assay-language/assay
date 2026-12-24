@@ -12,7 +12,7 @@
 .globl _start
 
 .equ DIAG_SYS,   0
-.equ SOURCE_CAP, 262144
+.equ SOURCE_CAP, 1048576
 
 _start:
     # Grab argc/argv from Linux initial stack frame

@@ -1371,8 +1371,8 @@ msg_unknown: .asciz "unspecified diagnostic"
 
 m_e001: .asciz "invalid CLI arguments or unreadable input file"
 h_e001: .asciz "usage: assay0 <input.asy> <output.s> [--dump-ir] [--test-tamper-ir]"
-m_e002: .asciz "source file exceeds 65536-byte stage0 buffer limit"
-h_e002: .asciz "split or shorten the input file to fit under 64 KB"
+m_e002: .asciz "source file exceeds 1048576-byte stage0 buffer limit"
+h_e002: .asciz "split or shorten the input file to fit under 1 MB"
 m_e003: .asciz "static stage0 compiler table capacity exceeded"
 
 m_e101: .asciz "unexpected or invalid character"

@@ -24,25 +24,25 @@
 # ---------------------------------------------------------------------------
 # Record & buffer size constants (docs/STAGE0.md §4-5)
 # ---------------------------------------------------------------------------
-.equ SOURCE_CAP,      262144
-.equ TOKENS_CAP,      65536
+.equ SOURCE_CAP,      1048576
+.equ TOKENS_CAP,      131072
 .equ TOKEN_SIZE,      32
-.equ AST_CAP,         32768
+.equ AST_CAP,         65536
 .equ AST_SIZE,        64
-.equ SYM_CAP,         4096
+.equ SYM_CAP,         8192
 .equ SYM_SIZE,        64
-.equ TYPE_CAP,        32768
+.equ TYPE_CAP,        65536
 .equ TYPE_ENTRY_SIZE, 32
 .equ FUNC_CAP,        256
 .equ FUNC_SIZE,       64
-.equ IR_CAP,          65536
+.equ IR_CAP,          131072
 .equ IR_SIZE,         32
 .equ MEM_REPORT_SIZE, 64
 .equ CALL_MATRIX_SZ,  65536
 .equ MAX_ERRORS,      16
 .equ MAX_WARNINGS,    16
 .equ DIAG_SIZE,       64
-.equ OUT_ASM_CAP,     4194304
+.equ OUT_ASM_CAP,     8388608
 .equ SCRATCH_CAP,     256
 
 # memory_reset() -> void

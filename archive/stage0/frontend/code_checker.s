@@ -23,11 +23,11 @@
 .equ MAX_PARAMS,    6
 .equ MAX_IDENT_LEN, 31
 
-.equ TOKENS_CAP,    65536
+.equ TOKENS_CAP,    131072
 .equ TOKEN_SIZE,    32
-.equ AST_CAP,       32768
+.equ AST_CAP,       65536
 .equ AST_SIZE,      64
-.equ SYM_CAP,       4096
+.equ SYM_CAP,       8192
 .equ SYM_SIZE,      64
 
 # Token offsets (32 B)
