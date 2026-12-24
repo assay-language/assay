@@ -250,16 +250,12 @@ run_tests() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
-        if [ -d "$ROOT_DIR/tests/$d" ]; then
-            for f in "$ROOT_DIR/tests/$d"/*.asy; do
-                [ -e "$f" ] || continue
-                run_one_pass "$f" || failed=1
-            done
-        fi
-    done
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        run_one_pass "$f" || failed=1
+    done < <(find "$ROOT_DIR/tests/pass" -type f -name '*.asy' | sort)
 
-    for pair in "fail_code:2" "fail_type:3" "v02_fail_type:3" "fail_memory:4"; do
+    for pair in "fail/code:2" "fail/type:3" "fail/type_ext:3" "fail/memory:4"; do
         local dir="${pair%%:*}"
         local exp="${pair##*:}"
         if [ -d "$ROOT_DIR/tests/$dir" ]; then
@@ -270,8 +266,8 @@ run_tests() {
         fi
     done
 
-    if [ -d "$ROOT_DIR/tests/fail_verdict" ]; then
-        for f in "$ROOT_DIR/tests/fail_verdict"/*.asy; do
+    if [ -d "$ROOT_DIR/tests/fail/verdict" ]; then
+        for f in "$ROOT_DIR/tests/fail/verdict"/*.asy; do
             [ -e "$f" ] || continue
             run_one_fail "$f" 5 "--test-tamper-ir" || failed=1
         done
@@ -349,14 +345,10 @@ run_tests_arm64() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
-        if [ -d "$ROOT_DIR/tests/$d" ]; then
-            for f in "$ROOT_DIR/tests/$d"/*.asy; do
-                [ -e "$f" ] || continue
-                run_one_pass_arm64 "$f" || failed=1
-            done
-        fi
-    done
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        run_one_pass_arm64 "$f" || failed=1
+    done < <(find "$ROOT_DIR/tests/pass" -type f -name '*.asy' | sort)
 
     if [ "$failed" -ne 0 ]; then
         echo "ARM64 TESTS FAILED" >&2
@@ -422,14 +414,10 @@ run_tests_elf64() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
-        if [ -d "$ROOT_DIR/tests/$d" ]; then
-            for f in "$ROOT_DIR/tests/$d"/*.asy; do
-                [ -e "$f" ] || continue
-                run_one_pass_elf64 "$f" || failed=1
-            done
-        fi
-    done
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        run_one_pass_elf64 "$f" || failed=1
+    done < <(find "$ROOT_DIR/tests/pass" -type f -name '*.asy' | sort)
 
     if [ "$failed" -ne 0 ]; then
         echo "ELF64 TESTS FAILED" >&2
@@ -500,14 +488,10 @@ run_tests_elf64_arm64() {
     local failed=0
     local f
 
-    for d in "pass" "v02_pass" "v03_pass" "v04_pass"; do
-        if [ -d "$ROOT_DIR/tests/$d" ]; then
-            for f in "$ROOT_DIR/tests/$d"/*.asy; do
-                [ -e "$f" ] || continue
-                run_one_pass_elf64_arm64 "$f" || failed=1
-            done
-        fi
-    done
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        run_one_pass_elf64_arm64 "$f" || failed=1
+    done < <(find "$ROOT_DIR/tests/pass" -type f -name '*.asy' | sort)
 
     if [ "$failed" -ne 0 ]; then
         echo "ARM64 ELF64 TESTS FAILED" >&2
