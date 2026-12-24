@@ -33,6 +33,17 @@ function cli_is_flag_nocolor(idx: i64): bool {
            arg_byte(idx, 8) == 111 && arg_byte(idx, 9) == 114;
 }
 
+function cli_is_flag_target_arm64(idx: i64): bool {
+    if (arg_len(idx) != 14) { return false; }
+    return arg_byte(idx, 0) == 45 && arg_byte(idx, 1) == 45 &&
+           arg_byte(idx, 2) == 116 && arg_byte(idx, 3) == 97 &&
+           arg_byte(idx, 4) == 114 && arg_byte(idx, 5) == 103 &&
+           arg_byte(idx, 6) == 101 && arg_byte(idx, 7) == 116 &&
+           arg_byte(idx, 8) == 61 && arg_byte(idx, 9) == 97 &&
+           arg_byte(idx, 10) == 114 && arg_byte(idx, 11) == 109 &&
+           arg_byte(idx, 12) == 54 && arg_byte(idx, 13) == 52;
+}
+
 function main(): i64 {
     mem_reset();
     diag_reset();
@@ -52,8 +63,12 @@ function main(): i64 {
                 if (cli_is_flag_nocolor(i)) {
                     g_state[34] = 0;
                 } else {
-                    if (in_idx < 0) { in_idx = i; }
-                    else { if (out_idx < 0) { out_idx = i; } }
+                    if (cli_is_flag_target_arm64(i)) {
+                        g_state[41] = 1;
+                    } else {
+                        if (in_idx < 0) { in_idx = i; }
+                        else { if (out_idx < 0) { out_idx = i; } }
+                    }
                 }
             }
         }
@@ -99,7 +114,12 @@ function main(): i64 {
     diag_print_verdict();
 
     if (g_state[24] == 1) {
-        var cgr: i64 = codegen_x64_run();
+        var cgr: i64 = 0;
+        if (g_state[41] == 1) {
+            cgr = codegen_arm64_run();
+        } else {
+            cgr = codegen_x64_run();
+        }
         if (cgr != 0) {
             diag_print_all();
             return 1;

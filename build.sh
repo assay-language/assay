@@ -289,6 +289,87 @@ run_tests() {
     echo "all tests passed"
 }
 
+run_one_pass_arm64() {
+    local src="$1"
+    local name asm bin out exp_rc exp_out rc got_out
+    name="$(basename "$src" .asy)"
+    asm="$BUILD_DIR/tests_arm64/${name}.s"
+    bin="$BUILD_DIR/tests_arm64/${name}"
+    mkdir -p "$BUILD_DIR/tests_arm64"
+
+    set +e
+    "$BIN" "$src" "$asm" --target=arm64 >/dev/null
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ]; then
+        echo "  FAIL  arm64/$name (compiler exited $rc, expected 0)"
+        return 1
+    fi
+
+    aarch64-linux-gnu-as -o "${bin}.o" "$asm"
+    aarch64-linux-gnu-ld -o "$bin" "${bin}.o"
+
+    if readelf -d "$bin" 2>/dev/null | grep -q 'NEEDED'; then
+        echo "  FAIL  arm64/$name (user binary has dynamic library dependency)"
+        return 1
+    fi
+
+    exp_rc="$(sed -n 's|^// EXPECT_EXIT:[[:space:]]*\([0-9]*\).*|\1|p' "$src" | head -n 1)"
+    exp_rc="${exp_rc:-0}"
+
+    set +e
+    got_out="$(qemu-aarch64 "$bin")"
+    rc=$?
+    set -e
+    if [ "$rc" -ne "$exp_rc" ]; then
+        echo "  FAIL  arm64/$name (runtime exit $rc, expected $exp_rc)"
+        return 1
+    fi
+
+    exp_out="$(sed -n 's|^// EXPECT_OUT:[[:space:]]*\(.*\)|\1|p' "$src" | paste -sd $'\n' - || true)"
+    if [ -n "$exp_out" ] && [ "$got_out" != "$exp_out" ]; then
+        echo "  FAIL  arm64/$name (stdout mismatch)"
+        echo "    expected: $exp_out"
+        echo "    got:      $got_out"
+        return 1
+    fi
+
+    echo "  PASS  arm64/$name (exit $rc)"
+    return 0
+}
+
+run_tests_arm64() {
+    if [ ! -x "$BIN" ]; then
+        echo "build/assay not built yet — run ./build.sh bootstrap first." >&2
+        exit 1
+    fi
+
+    for tool in aarch64-linux-gnu-as aarch64-linux-gnu-ld qemu-aarch64; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "ERROR: $tool not found (install binutils-aarch64-linux-gnu and qemu-user)." >&2
+            exit 1
+        fi
+    done
+
+    local failed=0
+    local f
+
+    for d in "pass" "v02_pass" "v03_pass"; do
+        if [ -d "$ROOT_DIR/tests/$d" ]; then
+            for f in "$ROOT_DIR/tests/$d"/*.asy; do
+                [ -e "$f" ] || continue
+                run_one_pass_arm64 "$f" || failed=1
+            done
+        fi
+    done
+
+    if [ "$failed" -ne 0 ]; then
+        echo "ARM64 TESTS FAILED" >&2
+        exit 1
+    fi
+    echo "all ARM64 tests passed"
+}
+
 case "$cmd" in
     build)
         build_self_hosted
@@ -302,6 +383,9 @@ case "$cmd" in
     test)
         run_tests
         ;;
+    test-arm64)
+        run_tests_arm64
+        ;;
     check-layout)
         check_layout
         ;;
@@ -313,7 +397,7 @@ case "$cmd" in
         echo "cleaned build/"
         ;;
     *)
-        echo "Usage: ./build.sh [build|bootstrap|save-seed|test|check-layout|bundle-compiler|clean]" >&2
+        echo "Usage: ./build.sh [build|bootstrap|save-seed|test|test-arm64|check-layout|bundle-compiler|clean]" >&2
         exit 1
         ;;
 esac

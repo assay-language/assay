@@ -27,3 +27,14 @@ jobs:
 
       - name: Run full test suite (self-hosted compiler)
         run: ./build.sh test
+
+      - name: Install ARM64 cross-assembler & QEMU user emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-aarch64-linux-gnu qemu-user
+          aarch64-linux-gnu-as --version | head -n 1
+          aarch64-linux-gnu-ld --version | head -n 1
+          qemu-aarch64 --version | head -n 1
+
+      - name: Run ARM64 pass test suite (QEMU)
+        run: ./build.sh test-arm64
