@@ -110,7 +110,7 @@ function io_read_source_file(arg_idx: i64): i64 {
         if (b < 0) {
             break;
         }
-        if (n >= 262144) {
+        if (n >= 1048576) {
             var c1: i64 = file_close(fd);
             if (c1 < 0) { return 0 - 2; }
             return 0 - 2;
@@ -178,7 +178,7 @@ function io_write_asm_file(arg_idx: i64): i64 {
 
 function asm_emit_byte(b: u8): bool {
     var pos: i64 = g_state[25];
-    if (pos >= 4194304) {
+    if (pos >= 8388608) {
         return false;
     }
     out_asm_buf[pos] = b;

@@ -17,28 +17,28 @@
 
 var g_state: array[i64, 64] = [0; 64];
 
-var source_buf: array[u8, 262144] = [0; 262144];
-var out_asm_buf: array[u8, 4194304] = [0; 4194304];
+var source_buf: array[u8, 1048576] = [0; 1048576];
+var out_asm_buf: array[u8, 8388608] = [0; 8388608];
 var scratch_buf: array[u8, 512] = [0; 512];
 var call_matrix: array[u8, 65536] = [0; 65536];
 
-// Tokens: 4096 entries x 4 i64 (kind, line|col, off|len, val)
-var tokens_buf: array[i64, 262144] = [0; 262144];
+// Tokens: 131072 entries x 4 i64 (kind, line|col, off|len, val)
+var tokens_buf: array[i64, 524288] = [0; 524288];
 
-// AST nodes: 4096 entries x 8 i64 (kind, type, line, col, len, c0|c1, c2|next, val/extra)
-var ast_buf: array[i64, 262144] = [0; 262144];
+// AST nodes: 65536 entries x 8 i64 (kind, type, line, col, len, c0|c1, c2|next, val/extra)
+var ast_buf: array[i64, 524288] = [0; 524288];
 
-// Symbols: 512 entries x 8 i64 (kind, type, slot, scope, func, flags, noff|nlen, arrlen|ast)
-var sym_buf: array[i64, 32768] = [0; 32768];
+// Symbols: 8192 entries x 8 i64 (kind, type, slot, scope, func, flags, noff|nlen, arrlen|ast)
+var sym_buf: array[i64, 65536] = [0; 65536];
 
-// Type table: 4096 entries x 4 i64 (type, is_const_var, is_const_expr, const_val)
-var type_buf: array[i64, 131072] = [0; 131072];
+// Type table: 65536 entries x 4 i64 (type, is_const_var, is_const_expr, const_val)
+var type_buf: array[i64, 262144] = [0; 262144];
 
-// Functions: 64 entries x 8 i64
+// Functions: 256 entries x 8 i64
 var func_buf: array[i64, 2048] = [0; 2048];
 
-// Flat IR: 8192 entries x 4 i64 (op|type, dst|src1, src2|line, imm)
-var ir_buf: array[i64, 262144] = [0; 262144];
+// Flat IR: 131072 entries x 4 i64 (op|type, dst|src1, src2|line, imm)
+var ir_buf: array[i64, 524288] = [0; 524288];
 
 // Memory report: 64 entries x 8 i64
 var mem_report_buf: array[i64, 2048] = [0; 2048];

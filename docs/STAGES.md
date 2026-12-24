@@ -13,7 +13,7 @@
 - **Files:** `compiler/core/io.asy`, `compiler/ir/ir_lower.asy`, `compiler/backend/codegen_x64.asy`, `compiler/checkers/verdict_checker.asy`
 - **Task:** Replace 1-byte `file_read`/`file_write` loops with buffered chunk reads/writes so self-hosting builds run in seconds even on WSL `/mnt/c/`.
 
-### [ ] Stage 2 — Raise Static Compiler Buffer Caps
+### [~] Stage 2 — Raise Static Compiler Buffer Caps
 - **Files:** `compiler/core/memory.asy`, `compiler/core/io.asy`
 - **Task:** Bump fixed compiler buffer limits (especially `source_buf` from 256 KB to 1 MB+) so the compiler has headroom to grow before needing dynamic arenas.
 

@@ -128,7 +128,7 @@ function cc_keyword_kind(off: i64, len: i64): i64 {
 
 function cc_emit_tok(kind: i64, line: i64, col: i64, off: i64, len: i64, val: i64): bool {
     var idx: i64 = g_state[5];
-    if (idx >= 65536) {
+    if (idx >= 131072) {
         g_state[36] = 1;
         diag_add_error(3, 0, line, col, len);
         return false;
@@ -315,7 +315,7 @@ function cc_lex(): bool {
 
 function ast_alloc(kind: i64, line: i64, col: i64, len: i64): i64 {
     var id: i64 = g_state[6];
-    if (id >= 32768) {
+    if (id >= 65536) {
         g_state[36] = 1;
         diag_add_error(3, 0, line, col, len);
         return 0 - 1;
@@ -454,7 +454,7 @@ function cc_find_builtin(off: i64, len: i64): i64 {
 
 function sym_add(kind: i64, ty: i64, scope: i64, func: i64, name_pair: i64, extra_pair: i64): i64 {
     var id: i64 = g_state[8];
-    if (id >= 4096) {
+    if (id >= 8192) {
         g_state[36] = 1;
         diag_add_error(3, 0, 1, 1, 0);
         return 0 - 1;

@@ -25,7 +25,7 @@ function ir_new_label(): i64 {
 
 function ir_emit(op: i64, ty: i64, dst: i64, src1: i64, src2: i64, imm: i64): i64 {
     var idx: i64 = g_state[11];
-    if (idx >= 65536) {
+    if (idx >= 131072) {
         g_state[36] = 1;
         diag_add_error(3, 0, 1, 1, 0);
         return 0 - 1;

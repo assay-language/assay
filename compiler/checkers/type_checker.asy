@@ -3,7 +3,7 @@
 // argv/file I/O built-ins, constant folding, and ID2 = FNV-1a(ID1 || "TYPE_v1" || type_buf).
 
 function ty_set(id: i64, ty: i64, is_cvar: i64, is_cexpr: i64, cval: i64): void {
-    if (id < 0 || id >= 32768) { return; }
+    if (id < 0 || id >= 65536) { return; }
     var b: i64 = id * 4;
     type_buf[b + 0] = ty;
     type_buf[b + 1] = is_cvar;
@@ -13,17 +13,17 @@ function ty_set(id: i64, ty: i64, is_cvar: i64, is_cexpr: i64, cval: i64): void 
 }
 
 function ty_get(id: i64): i64 {
-    if (id < 0 || id >= 32768) { return 0; }
+    if (id < 0 || id >= 65536) { return 0; }
     return type_buf[id * 4 + 0];
 }
 
 function ty_is_cexpr(id: i64): i64 {
-    if (id < 0 || id >= 32768) { return 0; }
+    if (id < 0 || id >= 65536) { return 0; }
     return type_buf[id * 4 + 2];
 }
 
 function ty_cval(id: i64): i64 {
-    if (id < 0 || id >= 32768) { return 0; }
+    if (id < 0 || id >= 65536) { return 0; }
     return type_buf[id * 4 + 3];
 }
 
