@@ -1,6 +1,6 @@
 # Assay (`.asy`) — Stage-by-Stage Build Roadmap (v0.3 Frozen Foundation)
 
-**Completed:** Assay **v0.1 (`stage0`)** and **v0.2 (Self-Hosted Compiler)** are complete, verified (**29/29 tests passing**, `assay2 == assay3` byte-for-byte, zero `libc`), and archived under `archive/stage0/`.  
+**Completed:** Assay **v0.1 (`stage0`)**, **v0.2 (Self-Hosted Compiler)**, and **v0.3 (Frozen Foundation)** are complete, verified (**32/32 tests passing**, `assay2 == assay3` byte-for-byte, zero `libc`, `bootstrap/assay-seed` saved), with Stage-0 archived under `archive/stage0/`.  
 **Goal of v0.3:** Lock the bare-minimum low-level foundation so everything built after v0.3 can be written in pure Assay (`.asy`) without touching `x86_64` codegen or Linux syscalls again.
 
 **Status legend:** `[ ]` Pending · `[~]` In Progress · `[x]` Done
@@ -13,11 +13,11 @@
 - **Files:** `compiler/core/io.asy`, `compiler/ir/ir_lower.asy`, `compiler/backend/codegen_x64.asy`, `compiler/checkers/verdict_checker.asy`
 - **Task:** Replace 1-byte `file_read`/`file_write` loops with buffered chunk reads/writes so self-hosting builds run in seconds even on WSL `/mnt/c/`.
 
-### [~] Stage 2 — Raise Static Compiler Buffer Caps
+### [x] Stage 2 — Raise Static Compiler Buffer Caps
 - **Files:** `compiler/core/memory.asy`, `compiler/core/io.asy`
 - **Task:** Bump fixed compiler buffer limits (especially `source_buf` from 256 KB to 1 MB+) so the compiler has headroom to grow before needing dynamic arenas.
 
-### [~] Stage 3 — Minimal Strings (Locked)
+### [x] Stage 3 — Minimal Strings (Locked)
 - **Files:** `compiler/frontend/code_checker.asy`, `compiler/checkers/type_checker.asy`, `compiler/ir/ir_lower.asy`, `compiler/checkers/memory_checker.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Lock the 4 bare-minimum primitives so everything else can be built in pure Assay later:
   1. `"..."` string literals in `.rodata` stored as immutable `(ptr, len)` fat pointers (escapes: `\n`, `\\`, `\"`).
@@ -26,15 +26,15 @@
   4. `str` as a value — usable in `var`/`const`, function parameters, and return values.
   - **Explicitly excluded:** heap allocation, concatenation, mutation, interpolation, and null-termination.
 
-### [~] Stage 4 — File Open by `str` Path
+### [x] Stage 4 — File Open by `str` Path
 - **Files:** `compiler/frontend/code_checker.asy`, `compiler/checkers/type_checker.asy`, `compiler/ir/ir_lower.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Allow opening files for reading/writing from a `str` path (in addition to `argv[i]`), so pure Assay programs can open files by name without CLI args.
 
-### [~] Stage 5 — Minimal `mmap` / `munmap` Primitives
+### [x] Stage 5 — Minimal `mmap` / `munmap` Primitives
 - **Files:** `compiler/ir/ir_lower.asy`, `compiler/checkers/verdict_checker.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Expose bare Linux `mmap`/`munmap` primitives and add them to the Final Verdict syscall allowlist so allocators, growable lists, and compiler arenas can be built in pure Assay on top.
 
-### [~] Stage 6 — v0.3 Frozen Bootstrap & Verification
+### [x] Stage 6 — v0.3 Frozen Bootstrap & Verification
 - **Files:** `build.sh`, `tests/`, `README.md`, `docs/STAGES.md`
 - **Task:** Run `./build.sh check-layout`, `./build.sh bootstrap` (`assay2 == assay3` byte-for-byte), `./build.sh test`, and `./build.sh save-seed`.
 
