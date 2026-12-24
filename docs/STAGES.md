@@ -26,7 +26,7 @@
   4. `str` as a value — usable in `var`/`const`, function parameters, and return values.
   - **Explicitly excluded:** heap allocation, concatenation, mutation, interpolation, and null-termination.
 
-### [ ] Stage 4 — File Open by `str` Path
+### [~] Stage 4 — File Open by `str` Path
 - **Files:** `compiler/frontend/code_checker.asy`, `compiler/checkers/type_checker.asy`, `compiler/ir/ir_lower.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Allow opening files for reading/writing from a `str` path (in addition to `argv[i]`), so pure Assay programs can open files by name without CLI args.
 

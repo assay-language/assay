@@ -499,6 +499,18 @@ function cc_find_builtin(off: i64, len: i64): i64 {
         cc_kw_match5(off + 10, 119, 114, 105, 116, 101)) {
         return 0 - 104; // file_open_write
     }
+    if (len == 18 && cc_kw_match5(off, 102, 105, 108, 101, 95) &&
+        cc_kw_match5(off + 5, 111, 112, 101, 110, 95) &&
+        cc_kw_match4(off + 10, 114, 101, 97, 100) &&
+        cc_kw_match4(off + 14, 95, 115, 116, 114)) {
+        return 0 - 112; // file_open_read_str
+    }
+    if (len == 19 && cc_kw_match5(off, 102, 105, 108, 101, 95) &&
+        cc_kw_match5(off + 5, 111, 112, 101, 110, 95) &&
+        cc_kw_match5(off + 10, 119, 114, 105, 116, 101) &&
+        cc_kw_match4(off + 15, 95, 115, 116, 114)) {
+        return 0 - 113; // file_open_write_str
+    }
     return 0;
 }
 
