@@ -17,31 +17,7 @@
 
 var g_state: array[i64, 64] = [0; 64];
 
-var source_buf: array[u8, 1048576] = [0; 1048576];
-var out_asm_buf: array[u8, 8388608] = [0; 8388608];
 var scratch_buf: array[u8, 512] = [0; 512];
-var call_matrix: array[u8, 65536] = [0; 65536];
-
-// Tokens: 131072 entries x 4 i64 (kind, line|col, off|len, val)
-var tokens_buf: array[i64, 524288] = [0; 524288];
-
-// AST nodes: 65536 entries x 8 i64 (kind, type, line, col, len, c0|c1, c2|next, val/extra)
-var ast_buf: array[i64, 524288] = [0; 524288];
-
-// Symbols: 8192 entries x 8 i64 (kind, type, slot, scope, func, flags, noff|nlen, arrlen|ast)
-var sym_buf: array[i64, 65536] = [0; 65536];
-
-// Type table: 65536 entries x 4 i64 (type, is_const_var, is_const_expr, const_val)
-var type_buf: array[i64, 262144] = [0; 262144];
-
-// Functions: 256 entries x 8 i64
-var func_buf: array[i64, 2048] = [0; 2048];
-
-// Flat IR: 131072 entries x 4 i64 (op|type, dst|src1, src2|line, imm)
-var ir_buf: array[i64, 524288] = [0; 524288];
-
-// Memory report: 64 entries x 8 i64
-var mem_report_buf: array[i64, 2048] = [0; 2048];
 
 // Diagnostics: 16 errors + 16 warnings, each 8 i64
 var err_buf: array[i64, 128] = [0; 128];
@@ -56,24 +32,215 @@ function mem_reset(): void {
     g_state[7] = 0 - 1;
     g_state[10] = 0 - 1;
     g_state[34] = 1;
-
-    i = 0;
-    while (i < 65536) {
-        call_matrix[i] = 0;
-        i = i + 1;
-    }
-    i = 0;
-    while (i < 2048) {
-        mem_report_buf[i] = 0;
-        i = i + 1;
-    }
     return;
+}
+
+// Dynamic mmap-backed growable byte buffers (g_state[43..46]):
+//   43  src_ptr    44  src_cap
+//   45  out_ptr    46  out_cap
+function arena_grow_u8(old_ptr: i64, old_cap: i64, new_cap: i64): i64 {
+    var np: i64 = mmap(0, new_cap, 3, 34, 0 - 1, 0);
+    if (np < 0) {
+        return 0;
+    }
+    if (old_ptr != 0) {
+        var i: i64 = 0;
+        while (i < old_cap) {
+            store_u8(np + i, load_u8(old_ptr + i));
+            i = i + 1;
+        }
+        var rc: i64 = munmap(old_ptr, old_cap);
+        if (rc < 0) {
+            return np;
+        }
+    }
+    return np;
+}
+
+function src_get_u8(idx: i64): u8 {
+    return load_u8(g_state[43] + idx);
+}
+
+function src_set_u8(idx: i64, b: u8): bool {
+    var cap: i64 = g_state[44];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 65536) { ncap = 65536; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[43], cap, ncap);
+        if (np == 0) { return false; }
+        g_state[43] = np;
+        g_state[44] = ncap;
+    }
+    store_u8(g_state[43] + idx, b);
+    return true;
+}
+
+function out_get_u8(idx: i64): u8 {
+    return load_u8(g_state[45] + idx);
+}
+
+function out_set_u8(idx: i64, b: u8): bool {
+    var cap: i64 = g_state[46];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 262144) { ncap = 262144; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[45], cap, ncap);
+        if (np == 0) { return false; }
+        g_state[45] = np;
+        g_state[46] = ncap;
+    }
+    store_u8(g_state[45] + idx, b);
+    return true;
+}
+
+// Dynamic mmap-backed growable i64 buffers (g_state[47..52]):
+//   47  tok_ptr    48  tok_cap  (in i64 slots)
+//   49  ast_ptr    50  ast_cap  (in i64 slots)
+//   51  ir_ptr     52  ir_cap   (in i64 slots)
+function tok_get(idx: i64): i64 {
+    return load_i64(g_state[47] + idx * 8);
+}
+
+function tok_set(idx: i64, v: i64): bool {
+    var cap: i64 = g_state[48];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 16384) { ncap = 16384; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[47], cap * 8, ncap * 8);
+        if (np == 0) { return false; }
+        g_state[47] = np;
+        g_state[48] = ncap;
+    }
+    store_i64(g_state[47] + idx * 8, v);
+    return true;
+}
+
+function ast_get(idx: i64): i64 {
+    return load_i64(g_state[49] + idx * 8);
+}
+
+function ast_set(idx: i64, v: i64): bool {
+    var cap: i64 = g_state[50];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 16384) { ncap = 16384; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[49], cap * 8, ncap * 8);
+        if (np == 0) { return false; }
+        g_state[49] = np;
+        g_state[50] = ncap;
+    }
+    store_i64(g_state[49] + idx * 8, v);
+    return true;
+}
+
+function ir_get(idx: i64): i64 {
+    return load_i64(g_state[51] + idx * 8);
+}
+
+function ir_set(idx: i64, v: i64): bool {
+    var cap: i64 = g_state[52];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 16384) { ncap = 16384; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[51], cap * 8, ncap * 8);
+        if (np == 0) { return false; }
+        g_state[51] = np;
+        g_state[52] = ncap;
+    }
+    store_i64(g_state[51] + idx * 8, v);
+    return true;
+}
+
+// Dynamic mmap-backed growable i64 buffers (g_state[53..60]):
+//   53  type_ptr   54  type_cap (in i64 slots)
+//   55  sym_ptr    56  sym_cap  (in i64 slots)
+//   57  func_ptr   58  func_cap (in i64 slots)
+//   59  mrep_ptr   60  mrep_cap (in i64 slots)
+function type_get(idx: i64): i64 {
+    return load_i64(g_state[53] + idx * 8);
+}
+
+function type_set(idx: i64, v: i64): bool {
+    var cap: i64 = g_state[54];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 16384) { ncap = 16384; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[53], cap * 8, ncap * 8);
+        if (np == 0) { return false; }
+        g_state[53] = np;
+        g_state[54] = ncap;
+    }
+    store_i64(g_state[53] + idx * 8, v);
+    return true;
+}
+
+function sym_get(idx: i64): i64 {
+    return load_i64(g_state[55] + idx * 8);
+}
+
+function sym_set(idx: i64, v: i64): bool {
+    var cap: i64 = g_state[56];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 8192) { ncap = 8192; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[55], cap * 8, ncap * 8);
+        if (np == 0) { return false; }
+        g_state[55] = np;
+        g_state[56] = ncap;
+    }
+    store_i64(g_state[55] + idx * 8, v);
+    return true;
+}
+
+function func_get(idx: i64): i64 {
+    return load_i64(g_state[57] + idx * 8);
+}
+
+function func_set(idx: i64, v: i64): bool {
+    var cap: i64 = g_state[58];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 2048) { ncap = 2048; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[57], cap * 8, ncap * 8);
+        if (np == 0) { return false; }
+        g_state[57] = np;
+        g_state[58] = ncap;
+    }
+    store_i64(g_state[57] + idx * 8, v);
+    return true;
+}
+
+function mrep_get(idx: i64): i64 {
+    return load_i64(g_state[59] + idx * 8);
+}
+
+function mrep_set(idx: i64, v: i64): bool {
+    var cap: i64 = g_state[60];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 2048) { ncap = 2048; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(g_state[59], cap * 8, ncap * 8);
+        if (np == 0) { return false; }
+        g_state[59] = np;
+        g_state[60] = ncap;
+    }
+    store_i64(g_state[59] + idx * 8, v);
+    return true;
 }
 
 function mem_eq_src(a_off: i64, b_off: i64, n: i64): bool {
     var i: i64 = 0;
     while (i < n) {
-        if (source_buf[a_off + i] != source_buf[b_off + i]) {
+        if (src_get_u8(a_off + i) != src_get_u8(b_off + i)) {
             return false;
         }
         i = i + 1;

@@ -20,7 +20,7 @@ function io_put_space(): void {
 function io_put_src_slice(off: i64, len: i64): void {
     var i: i64 = 0;
     while (i < len) {
-        write_byte(source_buf[off + i]);
+        write_byte(src_get_u8(off + i));
         i = i + 1;
     }
     return;
@@ -110,11 +110,6 @@ function io_read_source_file(arg_idx: i64): i64 {
         if (b < 0) {
             break;
         }
-        if (n >= 1048576) {
-            var c1: i64 = file_close(fd);
-            if (c1 < 0) { return 0 - 2; }
-            return 0 - 2;
-        }
         var ub: u8 = 0;
         var rem: i64 = b & 255;
         var bit: i64 = 128;
@@ -131,7 +126,11 @@ function io_read_source_file(arg_idx: i64): i64 {
             }
             bit = bit >> 1;
         }
-        source_buf[n] = ub;
+        if (!src_set_u8(n, ub)) {
+            var c1: i64 = file_close(fd);
+            if (c1 < 0) { return 0 - 2; }
+            return 0 - 2;
+        }
         n = n + 1;
     }
     var c2: i64 = file_close(fd);
@@ -142,7 +141,7 @@ function io_read_source_file(arg_idx: i64): i64 {
     return n;
 }
 
-// Writes out_asm_buf[0..out_asm_len) to argv[arg_idx]. Returns 0 on success, -1 on error.
+// Writes dynamic out buffer [0..out_asm_len) to argv[arg_idx]. Returns 0 on success, -1 on error.
 function io_write_asm_file(arg_idx: i64): i64 {
     var fd: i64 = file_open_write(arg_idx);
     if (fd < 0) {
@@ -151,7 +150,7 @@ function io_write_asm_file(arg_idx: i64): i64 {
     var len: i64 = g_state[25];
     var i: i64 = 0;
     while (i < len) {
-        var b: u8 = out_asm_buf[i];
+        var b: u8 = out_get_u8(i);
         var bv: i64 = 0;
         if ((b & 128) != 0) { bv = bv | 128; }
         if ((b & 64) != 0) { bv = bv | 64; }
@@ -178,10 +177,9 @@ function io_write_asm_file(arg_idx: i64): i64 {
 
 function asm_emit_byte(b: u8): bool {
     var pos: i64 = g_state[25];
-    if (pos >= 8388608) {
+    if (!out_set_u8(pos, b)) {
         return false;
     }
-    out_asm_buf[pos] = b;
     g_state[25] = pos + 1;
     return true;
 }

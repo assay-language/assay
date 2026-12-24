@@ -72,12 +72,12 @@ function a64e_emit_start(): void {
 }
 
 function a64e_emit_func(fid: i64): void {
-    e64_func_off[fid] = e64_state[0];
+    e64_func_put(fid, e64_state[0]);
     var fb: i64 = fid * 8;
-    var pcnt: i64 = func_buf[fb + 2];
-    var fbytes: i64 = func_buf[fb + 4];
-    var start: i64 = func_buf[fb + 5];
-    var cnt: i64 = func_buf[fb + 6];
+    var pcnt: i64 = func_get(fb + 2);
+    var fbytes: i64 = func_get(fb + 4);
+    var start: i64 = func_get(fb + 5);
+    var cnt: i64 = func_get(fb + 6);
     var end: i64 = start + cnt;
 
     e64_u32(2847898621);                             // stp x29, x30, [sp, #-16]!
@@ -107,7 +107,7 @@ function a64e_emit_func(fid: i64): void {
 
         if (op == 3) {
             var lid: i64 = fid * 1024 + dst;
-            if (lid >= 0 && lid < 262144) { e64_lbl_off[lid] = e64_state[0]; }
+            e64_lbl_put(lid, e64_state[0]);
         }
         if (op == 4) {
             a64e_mov_imm(9, imm);
@@ -220,7 +220,7 @@ function a64e_emit_func(fid: i64): void {
             a64e_mov_imm(11, imm);
             e64_u32(3942645791 | (11 << 16) | (10 << 5));
             e64_fx_add(e64_state[0], 16, 0); e64_u32(1409286146);
-            a64e_mov_addr_fx(9, 12, e64_sarr_off[s2]);
+            a64e_mov_addr_fx(9, 12, e64_sarr_get(s2));
             if (ty == 2) { e64_u32(945842176 | (10 << 16) | (9 << 5) | 9); }    // ldrb idx
             else { e64_u32(4167071744 | (10 << 16) | (9 << 5) | 9); }           // ldr idx
             a64e_slot_addr(11, dst); e64_u32(4177526784 | (11 << 5) | 9);
@@ -230,7 +230,7 @@ function a64e_emit_func(fid: i64): void {
             a64e_mov_imm(11, imm);
             e64_u32(3942645791 | (11 << 16) | (10 << 5));
             e64_fx_add(e64_state[0], 16, 0); e64_u32(1409286146);
-            a64e_mov_addr_fx(11, 12, e64_sarr_off[dst]);
+            a64e_mov_addr_fx(11, 12, e64_sarr_get(dst));
             a64e_slot_addr(12, s2); e64_u32(4181721088 | (12 << 5) | 9);
             if (ty == 2) { e64_u32(941647872 | (10 << 16) | (11 << 5) | 9); }   // strb idx
             else { e64_u32(4162877440 | (10 << 16) | (11 << 5) | 9); }          // str idx
@@ -255,7 +255,7 @@ function a64e_emit_func(fid: i64): void {
         i = i + 1;
     }
 
-    e64_epi_off[fid] = e64_state[0];
+    e64_epi_put(fid, e64_state[0]);
     e64_u32(2432696351 | (29 << 5));                 // mov sp, x29
     e64_u32(2831252477);                             // ldp x29, x30, [sp], #16
     e64_u32(3596551104);                             // ret
@@ -579,22 +579,22 @@ function a64e_patch_all(): void {
     var fc: i64 = e64_fx_cnt[0];
     var k: i64 = 0;
     while (k < fc) {
-        var pos: i64 = e64_fx_pos[k];
-        var kind: i64 = e64_fx_kind[k];
-        var id: i64 = e64_fx_id[k];
+        var pos: i64 = e64_fx_get(k, 0);
+        var kind: i64 = e64_fx_get(k, 1);
+        var id: i64 = e64_fx_get(k, 2);
 
-        if (kind == 1)  { e64_patch_u32(pos, 335544320 | (((e64_lbl_off[id] - pos) >> 2) & 67108863)); }
-        if (kind == 2)  { e64_patch_u32(pos, 2483027968 | (((e64_func_off[id] - pos) >> 2) & 67108863)); }
+        if (kind == 1)  { e64_patch_u32(pos, 335544320 | (((e64_lbl_get(id) - pos) >> 2) & 67108863)); }
+        if (kind == 2)  { e64_patch_u32(pos, 2483027968 | (((e64_func_get(id) - pos) >> 2) & 67108863)); }
         if (kind == 3) {
-            var op0: u8 = out_asm_buf[pos + 3];
+            var op0: u8 = out_get_u8(pos + 3);
             if (op0 >= 128) { e64_patch_u32(pos, 2483027968 | (((e64_rt_off[id] - pos) >> 2) & 67108863)); }
             else { e64_patch_u32(pos, 335544320 | (((e64_rt_off[id] - pos) >> 2) & 67108863)); }
         }
-        if (kind == 6)  { e64_patch_u32(pos, 335544320 | (((e64_epi_off[id] - pos) >> 2) & 67108863)); }
+        if (kind == 6)  { e64_patch_u32(pos, 335544320 | (((e64_epi_get(id) - pos) >> 2) & 67108863)); }
         if (kind == 11 || kind == 12) {
             var rd: i64 = id & 31;
             var addr: i64 = bss_vaddr + (id >> 5);
-            if (kind == 11) { addr = 4194304 + e64_str_off[id >> 5]; }
+            if (kind == 11) { addr = 4194304 + e64_str_get(id >> 5); }
             e64_patch_u32(pos,      3531603968 | ((addr & 65535) << 5) | rd);
             e64_patch_u32(pos + 4,  4068474880 | (1 << 21) | (((addr >> 16) & 65535) << 5) | rd);
             e64_patch_u32(pos + 8,  4068474880 | (2 << 21) | (((addr >> 32) & 65535) << 5) | rd);
@@ -602,7 +602,7 @@ function a64e_patch_all(): void {
         }
         if (kind == 15) {
             var crt: i64 = id & 31;
-            var diff: i64 = (e64_lbl_off[id >> 5] - pos) >> 2;
+            var diff: i64 = (e64_lbl_get(id >> 5) - pos) >> 2;
             e64_patch_u32(pos, 3019898880 | ((diff & 524287) << 5) | crt);
         }
         if (kind == 16) {
@@ -621,7 +621,7 @@ function elf64_arm64_run(): i64 {
 
     var fc: i64 = g_state[9];
     var i: i64 = 0;
-    while (i < fc) { e64_func_off[i] = 0; e64_epi_off[i] = 0; i = i + 1; }
+    while (i < fc) { e64_func_put(i, 0); e64_epi_put(i, 0); i = i + 1; }
 
     e64_layout_bss();
     a64e_emit_start();

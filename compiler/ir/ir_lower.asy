@@ -25,26 +25,21 @@ function ir_new_label(): i64 {
 
 function ir_emit(op: i64, ty: i64, dst: i64, src1: i64, src2: i64, imm: i64): i64 {
     var idx: i64 = g_state[11];
-    if (idx >= 131072) {
-        g_state[36] = 1;
-        diag_add_error(3, 0, 1, 1, 0);
-        return 0 - 1;
-    }
     var b: i64 = idx * 4;
-    ir_buf[b + 0] = cc_pack(op, ty);
-    ir_buf[b + 1] = cc_pack(dst, src1);
-    ir_buf[b + 2] = cc_pack(src2, 0);
-    ir_buf[b + 3] = imm;
+    if (!ir_set(b + 0, cc_pack(op, ty))) { g_state[36] = 1; diag_add_error(3, 0, 1, 1, 0); return 0 - 1; }
+    ir_set(b + 1, cc_pack(dst, src1));
+    ir_set(b + 2, cc_pack(src2, 0));
+    ir_set(b + 3, imm);
     g_state[11] = idx + 1;
     return idx;
 }
 
-function ir_op(i: i64): i64 { return cc_lo(ir_buf[i * 4 + 0]); }
-function ir_ty(i: i64): i64 { return cc_hi(ir_buf[i * 4 + 0]); }
-function ir_dst(i: i64): i64 { return cc_lo(ir_buf[i * 4 + 1]); }
-function ir_src1(i: i64): i64 { return cc_hi(ir_buf[i * 4 + 1]); }
-function ir_src2(i: i64): i64 { return cc_lo(ir_buf[i * 4 + 2]); }
-function ir_imm(i: i64): i64 { return ir_buf[i * 4 + 3]; }
+function ir_op(i: i64): i64 { return cc_lo(ir_get(i * 4 + 0)); }
+function ir_ty(i: i64): i64 { return cc_hi(ir_get(i * 4 + 0)); }
+function ir_dst(i: i64): i64 { return cc_lo(ir_get(i * 4 + 1)); }
+function ir_src1(i: i64): i64 { return cc_hi(ir_get(i * 4 + 1)); }
+function ir_src2(i: i64): i64 { return cc_lo(ir_get(i * 4 + 2)); }
+function ir_imm(i: i64): i64 { return ir_get(i * 4 + 3); }
 
 function ir_bin_opcode(tok_op: i64): i64 {
     if (tok_op == 48) { return 6; }  // OP_ADD
@@ -99,7 +94,7 @@ function ir_lower_call(id: i64, func_id: i64, want_dst: bool): i64 {
         var fi: i64 = 0;
         var fcnt: i64 = g_state[9];
         while (fi < fcnt) {
-            if (func_buf[fi * 8 + 0] == csid) { callee_fid = fi; break; }
+            if (func_get(fi * 8 + 0) == csid) { callee_fid = fi; break; }
             fi = fi + 1;
         }
     }
@@ -134,8 +129,8 @@ function ir_lower_expr(id: i64, func_id: i64): i64 {
         var np: i64 = ast_val(id);
         var sid: i64 = sym_lookup(cc_lo(np), cc_hi(np), func_id);
         if (sid < 0) { return 0 - 1; }
-        sym_buf[sid * 8 + 5] = sym_buf[sid * 8 + 5] | 1; // mark read
-        return sym_buf[sid * 8 + 2];
+        if (!sym_set(sid * 8 + 5, sym_get(sid * 8 + 5) | 1)) { g_state[36] = 1; } // mark read
+        return sym_get(sid * 8 + 2);
     }
 
     // NODE_INDEX
@@ -143,12 +138,12 @@ function ir_lower_expr(id: i64, func_id: i64): i64 {
         var anp: i64 = ast_val(id);
         var asid: i64 = sym_lookup(cc_lo(anp), cc_hi(anp), func_id);
         if (asid < 0) { return 0 - 1; }
-        sym_buf[asid * 8 + 5] = sym_buf[asid * 8 + 5] | 1;
+        if (!sym_set(asid * 8 + 5, sym_get(asid * 8 + 5) | 1)) { g_state[36] = 1; }
         var idx_slot: i64 = ir_lower_expr(ast_c0(id), func_id);
         var res_slot: i64 = ir_new_slot();
-        var alen: i64 = cc_lo(sym_buf[asid * 8 + 7]);
-        var base: i64 = sym_buf[asid * 8 + 2];
-        if (sym_buf[asid * 8 + 0] == 6) {
+        var alen: i64 = cc_lo(sym_get(asid * 8 + 7));
+        var base: i64 = sym_get(asid * 8 + 2);
+        if (sym_get(asid * 8 + 0) == 6) {
             ir_emit(34, ty, res_slot, idx_slot, base, alen); // OP_SARR_LOAD
         } else {
             ir_emit(32, ty, res_slot, idx_slot, base, alen); // OP_ARR_LOAD
@@ -240,7 +235,7 @@ function ir_lower_stmt(id: i64, func_id: i64): void {
         if (alen > 0) {
             var base: i64 = g_state[30];
             g_state[30] = base + alen;
-            if (sid >= 0) { sym_buf[sid * 8 + 2] = base; }
+            if (sid >= 0) { if (!sym_set(sid * 8 + 2, base)) { g_state[36] = 1; } }
             var init_e: i64 = ast_c0(id);
             if (init_e >= 0 && ast_kind(init_e) == 27) {
                 var el: i64 = ast_c0(init_e);
@@ -267,7 +262,7 @@ function ir_lower_stmt(id: i64, func_id: i64): void {
             return;
         }
         var vslot2: i64 = ir_new_slot();
-        if (sid >= 0) { sym_buf[sid * 8 + 2] = vslot2; }
+        if (sid >= 0) { if (!sym_set(sid * 8 + 2, vslot2)) { g_state[36] = 1; } }
         var rhs: i64 = ir_lower_expr(ast_c0(id), func_id);
         ir_emit(5, ty, vslot2, rhs, 0 - 1, 0);
         return;
@@ -278,7 +273,7 @@ function ir_lower_stmt(id: i64, func_id: i64): void {
         var asid: i64 = sym_lookup(cc_lo(anp), cc_hi(anp), func_id);
         var arhs: i64 = ir_lower_expr(ast_c0(id), func_id);
         if (asid >= 0) {
-            ir_emit(5, sym_buf[asid * 8 + 1], sym_buf[asid * 8 + 2], arhs, 0 - 1, 0);
+            ir_emit(5, sym_get(asid * 8 + 1), sym_get(asid * 8 + 2), arhs, 0 - 1, 0);
         }
         return;
     }
@@ -289,10 +284,10 @@ function ir_lower_stmt(id: i64, func_id: i64): void {
         var idx_s: i64 = ir_lower_expr(ast_c0(id), func_id);
         var val_s: i64 = ir_lower_expr(ast_c1(id), func_id);
         if (isid >= 0) {
-            var ilen: i64 = cc_lo(sym_buf[isid * 8 + 7]);
-            var ibase: i64 = sym_buf[isid * 8 + 2];
-            var ity: i64 = sym_buf[isid * 8 + 1];
-            if (sym_buf[isid * 8 + 0] == 6) {
+            var ilen: i64 = cc_lo(sym_get(isid * 8 + 7));
+            var ibase: i64 = sym_get(isid * 8 + 2);
+            var ity: i64 = sym_get(isid * 8 + 1);
+            if (sym_get(isid * 8 + 0) == 6) {
                 ir_emit(35, ity, ibase, idx_s, val_s, ilen); // OP_SARR_STORE
             } else {
                 ir_emit(33, ity, ibase, idx_s, val_s, ilen); // OP_ARR_STORE
@@ -398,21 +393,21 @@ function ir_lower_run(): i64 {
         if (ast_kind(cur) == 14) {
             var snp: i64 = ast_val(cur);
             var ssid: i64 = sym_lookup(cc_lo(snp), cc_hi(snp), 0 - 1);
-            if (ssid >= 0) { sym_buf[ssid * 8 + 2] = sarr_id; }
+            if (ssid >= 0) { if (!sym_set(ssid * 8 + 2, sarr_id)) { g_state[36] = 1; } }
             sarr_id = sarr_id + 1;
         }
         cur = ast_next(cur);
     }
 
-    // Record function sym IDs in func_buf[fid*8 + 0] before lowering calls
+    // Record function sym IDs in func table before lowering calls
     cur = ast_c0(g_state[7]);
     fid = 0;
     while (cur >= 0) {
         if (ast_kind(cur) == 2) {
             var fnp: i64 = ast_val(cur);
             var fsid: i64 = sym_lookup(cc_lo(fnp), cc_hi(fnp), 0 - 1);
-            func_buf[fid * 8 + 0] = fsid;
-            func_buf[fid * 8 + 1] = ast_type(cur);
+            if (!func_set(fid * 8 + 0, fsid)) { g_state[36] = 1; }
+            if (!func_set(fid * 8 + 1, ast_type(cur))) { g_state[36] = 1; }
             fid = fid + 1;
         }
         cur = ast_next(cur);
@@ -437,7 +432,7 @@ function ir_lower_run(): i64 {
                 var pnp: i64 = ast_val(par);
                 var psid: i64 = sym_lookup(cc_lo(pnp), cc_hi(pnp), fid);
                 var pslot: i64 = ir_new_slot();
-                if (psid >= 0) { sym_buf[psid * 8 + 2] = pslot; }
+                if (psid >= 0) { if (!sym_set(psid * 8 + 2, pslot)) { g_state[36] = 1; } }
                 pcnt = pcnt + 1;
                 par = ast_next(par);
             }
@@ -450,9 +445,9 @@ function ir_lower_run(): i64 {
                         var sdnp: i64 = ast_val(sd);
                         var sdsid: i64 = sym_lookup(cc_lo(sdnp), cc_hi(sdnp), 0 - 1);
                         if (sdsid >= 0) {
-                            var sdbase: i64 = sym_buf[sdsid * 8 + 2];
-                            var sdty: i64 = sym_buf[sdsid * 8 + 1];
-                            var sdlen: i64 = cc_lo(sym_buf[sdsid * 8 + 7]);
+                            var sdbase: i64 = sym_get(sdsid * 8 + 2);
+                            var sdty: i64 = sym_get(sdsid * 8 + 1);
+                            var sdlen: i64 = cc_lo(sym_get(sdsid * 8 + 7));
                             var sdinit: i64 = ast_c0(sd);
                             if (sdinit >= 0 && ast_kind(sdinit) == 27) {
                                 var sdel: i64 = ast_c0(sdinit);
@@ -491,17 +486,17 @@ function ir_lower_run(): i64 {
             var fslots: i64 = g_state[30];
             var fbytes: i64 = ((fslots * 8) + 15) & (0 - 16);
             if (begin_idx >= 0) {
-                ir_buf[begin_idx * 4 + 1] = cc_pack(fid, fslots);
-                ir_buf[begin_idx * 4 + 2] = cc_pack(fbytes, 0);
+                if (!ir_set(begin_idx * 4 + 1, cc_pack(fid, fslots))) { g_state[36] = 1; }
+                if (!ir_set(begin_idx * 4 + 2, cc_pack(fbytes, 0))) { g_state[36] = 1; }
             }
 
             var fb: i64 = fid * 8;
-            func_buf[fb + 2] = pcnt;
-            func_buf[fb + 3] = fslots;
-            func_buf[fb + 4] = fbytes;
-            func_buf[fb + 5] = ir_start;
-            func_buf[fb + 6] = g_state[11] - ir_start;
-            func_buf[fb + 7] = g_state[31];
+            if (!func_set(fb + 2, pcnt)) { g_state[36] = 1; }
+            if (!func_set(fb + 3, fslots)) { g_state[36] = 1; }
+            if (!func_set(fb + 4, fbytes)) { g_state[36] = 1; }
+            if (!func_set(fb + 5, ir_start)) { g_state[36] = 1; }
+            if (!func_set(fb + 6, g_state[11] - ir_start)) { g_state[36] = 1; }
+            if (!func_set(fb + 7, g_state[31])) { g_state[36] = 1; }
 
             fid = fid + 1;
         }

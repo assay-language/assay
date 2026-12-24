@@ -6,21 +6,39 @@
 // ---------------------------------------------------------------------------
 // Static tables & relocation buffers (BSS)
 // ---------------------------------------------------------------------------
-var e64_func_off: array[i64, 256] = [0; 256];
-var e64_epi_off: array[i64, 256] = [0; 256];
 var e64_rt_off: array[i64, 64] = [0; 64];
-var e64_lbl_off: array[i64, 262144] = [0; 262144];
-var e64_lbl_set: array[i64, 262144] = [0; 262144];
-var e64_sarr_off: array[i64, 256] = [0; 256];
-var e64_str_off: array[i64, 512] = [0; 512];
-
-var e64_fx_pos: array[i64, 131072] = [0; 131072];
-var e64_fx_kind: array[i64, 131072] = [0; 131072];
-var e64_fx_id: array[i64, 131072] = [0; 131072];
 var e64_fx_cnt: array[i64, 4] = [0; 4];
 
-// e64_state[0] = cursor, [1] = bss_total, [2] = bss_vaddr, [3] = overflow
-var e64_state: array[i64, 8] = [0; 8];
+// e64_state[0]=cursor, [1]=bss_total, [2]=bss_vaddr, [3]=overflow
+// e64_state[4]=fx_ptr, [5]=fx_cap (entries x 24 B), [6]=lbl_ptr, [7]=lbl_cap (entries x 8 B)
+// e64_state[8]=func_ptr, [9]=func_cap, [10]=epi_ptr, [11]=epi_cap
+// e64_state[12]=sarr_ptr, [13]=sarr_cap, [14]=str_ptr, [15]=str_cap
+var e64_state: array[i64, 16] = [0; 16];
+
+function e64_tbl_put(ptr_slot: i64, cap_slot: i64, min_cap: i64, idx: i64, val: i64): void {
+    if (idx < 0) { return; }
+    var cap: i64 = e64_state[cap_slot];
+    if (idx >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < min_cap) { ncap = min_cap; }
+        while (idx >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(e64_state[ptr_slot], cap * 8, ncap * 8);
+        if (np == 0) { e64_state[3] = 1; return; }
+        e64_state[ptr_slot] = np;
+        e64_state[cap_slot] = ncap;
+    }
+    store_i64(e64_state[ptr_slot] + idx * 8, val);
+    return;
+}
+
+function e64_func_get(i: i64): i64 { return load_i64(e64_state[8] + i * 8); }
+function e64_func_put(i: i64, v: i64): void { e64_tbl_put(8, 9, 1024, i, v); return; }
+function e64_epi_get(i: i64): i64 { return load_i64(e64_state[10] + i * 8); }
+function e64_epi_put(i: i64, v: i64): void { e64_tbl_put(10, 11, 1024, i, v); return; }
+function e64_sarr_get(i: i64): i64 { return load_i64(e64_state[12] + i * 8); }
+function e64_sarr_put(i: i64, v: i64): void { e64_tbl_put(12, 13, 256, i, v); return; }
+function e64_str_get(i: i64): i64 { return load_i64(e64_state[14] + i * 8); }
+function e64_str_put(i: i64, v: i64): void { e64_tbl_put(14, 15, 512, i, v); return; }
 
 // ---------------------------------------------------------------------------
 // Little-endian byte emission & patching into out_asm_buf (cap 8 MB)
@@ -39,16 +57,14 @@ function e64_i64_to_u8(v: i64): u8 {
 }
 
 function e64_set_u8(p: i64, v: i64): void {
-    out_asm_buf[p] = e64_i64_to_u8(v);
+    if (!out_set_u8(p, e64_i64_to_u8(v))) {
+        e64_state[3] = 1;
+    }
     return;
 }
 
 function e64_u8(b: i64): void {
     var p: i64 = e64_state[0];
-    if (p >= 8388608) {
-        e64_state[3] = 1;
-        return;
-    }
     e64_set_u8(p, b);
     e64_state[0] = p + 1;
     return;
@@ -96,17 +112,48 @@ function e64_align(pow2: i64): void {
     return;
 }
 
+function e64_fx_get(idx: i64, field: i64): i64 {
+    return load_i64(e64_state[4] + (idx * 24) + (field * 8));
+}
+
 function e64_fx_add(pos: i64, kind: i64, id: i64): void {
     var c: i64 = e64_fx_cnt[0];
-    if (c >= 131072) {
-        e64_state[3] = 1;
-        return;
+    var cap: i64 = e64_state[5];
+    if (c >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 4096) { ncap = 4096; }
+        var np: i64 = arena_grow_u8(e64_state[4], cap * 24, ncap * 24);
+        if (np == 0) { e64_state[3] = 1; return; }
+        e64_state[4] = np;
+        e64_state[5] = ncap;
     }
-    e64_fx_pos[c] = pos;
-    e64_fx_kind[c] = kind;
-    e64_fx_id[c] = id;
+    var off: i64 = e64_state[4] + (c * 24);
+    store_i64(off + 0, pos);
+    store_i64(off + 8, kind);
+    store_i64(off + 16, id);
     e64_fx_cnt[0] = c + 1;
     return;
+}
+
+function e64_lbl_put(lid: i64, off: i64): void {
+    if (lid < 0) { return; }
+    var cap: i64 = e64_state[7];
+    if (lid >= cap) {
+        var ncap: i64 = cap * 2;
+        if (ncap < 4096) { ncap = 4096; }
+        while (lid >= ncap) { ncap = ncap * 2; }
+        var np: i64 = arena_grow_u8(e64_state[6], cap * 8, ncap * 8);
+        if (np == 0) { e64_state[3] = 1; return; }
+        e64_state[6] = np;
+        e64_state[7] = ncap;
+    }
+    store_i64(e64_state[6] + (lid * 8), off);
+    return;
+}
+
+function e64_lbl_get(lid: i64): i64 {
+    if (lid < 0 || lid >= e64_state[7]) { return 0; }
+    return load_i64(e64_state[6] + (lid * 8));
 }
 
 // Emit 64-bit absolute move into %rax/%rcx/%rdx/%rsi/%rdi with BSS fixup
@@ -273,14 +320,14 @@ function e64_layout_bss(): void {
     var i: i64 = 0;
     while (i < sc) {
         var sb: i64 = i * 8;
-        if (sym_buf[sb] == 6) {
-            var sid: i64 = sym_buf[sb + 2];
-            var alen: i64 = cc_lo(sym_buf[sb + 7]);
-            var eb: i64 = mc_type_bytes(sym_buf[sb + 1]);
+        if (sym_get(sb) == 6) {
+            var sid: i64 = sym_get(sb + 2);
+            var alen: i64 = cc_lo(sym_get(sb + 7));
+            var eb: i64 = mc_type_bytes(sym_get(sb + 1));
             var bytes: i64 = alen * eb;
             while ((bytes & 7) != 0) { bytes = bytes + 1; }
-            if (sid >= 0 && sid < 256) {
-                e64_sarr_off[sid] = cur;
+            if (sid >= 0) {
+                e64_sarr_put(sid, cur);
             }
             cur = cur + bytes;
         }
@@ -415,12 +462,12 @@ function e64_emit_alu_op(op: i64): void {
 // Emit one function's IR directly as x86_64 machine code
 // ---------------------------------------------------------------------------
 function e64_emit_func(fid: i64): void {
-    e64_func_off[fid] = e64_state[0];
+    e64_func_put(fid, e64_state[0]);
     var fb: i64 = fid * 8;
-    var pcnt: i64 = func_buf[fb + 2];
-    var fbytes: i64 = func_buf[fb + 4];
-    var start: i64 = func_buf[fb + 5];
-    var cnt: i64 = func_buf[fb + 6];
+    var pcnt: i64 = func_get(fb + 2);
+    var fbytes: i64 = func_get(fb + 4);
+    var start: i64 = func_get(fb + 5);
+    var cnt: i64 = func_get(fb + 6);
     var end: i64 = start + cnt;
 
     // push %rbp; mov %rsp, %rbp; sub $fbytes, %rsp
@@ -448,10 +495,7 @@ function e64_emit_func(fid: i64): void {
 
         if (op == 3) {
             var lid: i64 = fid * 1024 + dst;
-            if (lid >= 0 && lid < 262144) {
-                e64_lbl_off[lid] = e64_state[0];
-                e64_lbl_set[lid] = 1;
-            }
+            e64_lbl_put(lid, e64_state[0]);
         }
         if (op == 4) {
             e64_imm_rax(imm);
@@ -542,7 +586,7 @@ function e64_emit_func(fid: i64): void {
             // OP_SARR_LOAD: dst=res, idx=s1, sarr=s2, len=imm
             e64_load_rcx(s1);
             e64_oob_check(imm);
-            e64_mov_bss_rax(e64_sarr_off[s2]);
+            e64_mov_bss_rax(e64_sarr_get(s2));
             if (ty == 2) {
                 e64_u8(72); e64_u8(15); e64_u8(182); e64_u8(4); e64_u8(8); // movzbq (%rax,%rcx,1), %rax
             } else {
@@ -554,7 +598,7 @@ function e64_emit_func(fid: i64): void {
             // OP_SARR_STORE: sarr=dst, idx=s1, val=s2, len=imm
             e64_load_rcx(s1);
             e64_oob_check(imm);
-            e64_mov_bss_rdx(e64_sarr_off[dst]);
+            e64_mov_bss_rdx(e64_sarr_get(dst));
             e64_load_rax(s2);
             if (ty == 2) {
                 e64_u8(136); e64_u8(4); e64_u8(10); // mov %al, (%rdx,%rcx,1)
@@ -586,7 +630,7 @@ function e64_emit_func(fid: i64): void {
     }
 
     // Epilogue: mov %rbp, %rsp; pop %rbp; ret
-    e64_epi_off[fid] = e64_state[0];
+    e64_epi_put(fid, e64_state[0]);
     e64_u8(72); e64_u8(137); e64_u8(236);
     e64_u8(93);
     e64_u8(195);
@@ -1035,8 +1079,8 @@ function e64_emit_rodata(): void {
                 dlen = dlen + 1;
             }
             e64_align(8);
-            if (sid >= 0 && sid < 512) {
-                e64_str_off[sid] = e64_state[0];
+            if (sid >= 0) {
+                e64_str_put(sid, e64_state[0]);
             }
             // Reserve 16-byte descriptor {ptr, len}
             var desc_pos: i64 = e64_state[0];
@@ -1091,17 +1135,17 @@ function e64_patch_all(): void {
     var fc: i64 = e64_fx_cnt[0];
     var k: i64 = 0;
     while (k < fc) {
-        var pos: i64 = e64_fx_pos[k];
-        var kind: i64 = e64_fx_kind[k];
-        var id: i64 = e64_fx_id[k];
+        var pos: i64 = e64_fx_get(k, 0);
+        var kind: i64 = e64_fx_get(k, 1);
+        var id: i64 = e64_fx_get(k, 2);
         var target: i64 = 0;
 
         if (kind == 1) {
-            target = e64_lbl_off[id];
+            target = e64_lbl_get(id);
             e64_patch_u32(pos, target - (pos + 4));
         }
         if (kind == 2) {
-            target = e64_func_off[id];
+            target = e64_func_get(id);
             e64_patch_u32(pos, target - (pos + 4));
         }
         if (kind == 3) {
@@ -1109,14 +1153,14 @@ function e64_patch_all(): void {
             e64_patch_u32(pos, target - (pos + 4));
         }
         if (kind == 4) {
-            target = 4194304 + e64_str_off[id];
+            target = 4194304 + e64_str_get(id);
             e64_patch_u64(pos, target);
         }
         if (kind == 5) {
             e64_patch_u64(pos, bss_vaddr + id);
         }
         if (kind == 6) {
-            target = e64_epi_off[id];
+            target = e64_epi_get(id);
             e64_patch_u32(pos, target - (pos + 4));
         }
         k = k + 1;
@@ -1137,8 +1181,8 @@ function elf64_x64_run(): i64 {
     var fc: i64 = g_state[9];
     var i: i64 = 0;
     while (i < fc) {
-        e64_func_off[i] = 0;
-        e64_epi_off[i] = 0;
+        e64_func_put(i, 0);
+        e64_epi_put(i, 0);
         i = i + 1;
     }
 

@@ -29,7 +29,7 @@ function fnv1a_source(h: i64, off: i64, len: i64): i64 {
     var cur: i64 = h;
     var i: i64 = 0;
     while (i < len) {
-        var b: u8 = source_buf[off + i];
+        var b: u8 = src_get_u8(off + i);
         var bv: i64 = 0;
         if ((b & 128) != 0) { bv = bv | 128; }
         if ((b & 64) != 0) { bv = bv | 64; }
@@ -59,7 +59,7 @@ function fnv1a_chain_id1(): i64 {
     var acnt: i64 = g_state[6] * 8;
     var i: i64 = 0;
     while (i < acnt) {
-        h = fnv1a_i64(h, ast_buf[i]);
+        h = fnv1a_i64(h, ast_get(i));
         i = i + 1;
     }
     return h;
@@ -78,7 +78,7 @@ function fnv1a_chain_id2(id1: i64): i64 {
     var tcnt: i64 = g_state[6] * 4;
     var i: i64 = 0;
     while (i < tcnt) {
-        h = fnv1a_i64(h, type_buf[i]);
+        h = fnv1a_i64(h, type_get(i));
         i = i + 1;
     }
     return h;
@@ -96,13 +96,13 @@ function fnv1a_chain_id3(id2: i64): i64 {
     var icnt: i64 = g_state[11] * 4;
     var i: i64 = 0;
     while (i < icnt) {
-        h = fnv1a_i64(h, ir_buf[i]);
+        h = fnv1a_i64(h, ir_get(i));
         i = i + 1;
     }
     var rcnt: i64 = g_state[9] * 8;
     i = 0;
     while (i < rcnt) {
-        h = fnv1a_i64(h, mem_report_buf[i]);
+        h = fnv1a_i64(h, mrep_get(i));
         i = i + 1;
     }
     return h;

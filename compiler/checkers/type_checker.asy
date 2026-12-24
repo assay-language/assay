@@ -3,28 +3,28 @@
 // argv/file I/O built-ins, constant folding, and ID2 = FNV-1a(ID1 || "TYPE_v1" || type_buf).
 
 function ty_set(id: i64, ty: i64, is_cvar: i64, is_cexpr: i64, cval: i64): void {
-    if (id < 0 || id >= 65536) { return; }
+    if (id < 0) { return; }
     var b: i64 = id * 4;
-    type_buf[b + 0] = ty;
-    type_buf[b + 1] = is_cvar;
-    type_buf[b + 2] = is_cexpr;
-    type_buf[b + 3] = cval;
+    if (!type_set(b + 3, cval)) { g_state[36] = 1; return; }
+    if (!type_set(b + 0, ty)) { g_state[36] = 1; }
+    if (!type_set(b + 1, is_cvar)) { g_state[36] = 1; }
+    if (!type_set(b + 2, is_cexpr)) { g_state[36] = 1; }
     return;
 }
 
 function ty_get(id: i64): i64 {
-    if (id < 0 || id >= 65536) { return 0; }
-    return type_buf[id * 4 + 0];
+    if (id < 0) { return 0; }
+    return type_get(id * 4 + 0);
 }
 
 function ty_is_cexpr(id: i64): i64 {
-    if (id < 0 || id >= 65536) { return 0; }
-    return type_buf[id * 4 + 2];
+    if (id < 0) { return 0; }
+    return type_get(id * 4 + 2);
 }
 
 function ty_cval(id: i64): i64 {
-    if (id < 0 || id >= 65536) { return 0; }
-    return type_buf[id * 4 + 3];
+    if (id < 0) { return 0; }
+    return type_get(id * 4 + 3);
 }
 
 function tc_is_num(t: i64): bool {
@@ -154,8 +154,8 @@ function tc_check_builtin_args(bid: i64, args: i64, line: i64, col: i64, len: i6
 function tc_check_user_call(sym_id: i64, args: i64, line: i64, col: i64, len: i64): i64 {
     if (sym_id < 0) { return 0; }
     var sb: i64 = sym_id * 8;
-    var fn_ast: i64 = cc_hi(sym_buf[sb + 7]);
-    var ret_ty: i64 = sym_buf[sb + 1];
+    var fn_ast: i64 = cc_hi(sym_get(sb + 7));
+    var ret_ty: i64 = sym_get(sb + 1);
     var p: i64 = ast_c0(fn_ast);
     var a: i64 = args;
 
@@ -235,13 +235,13 @@ function tc_check_expr(id: i64, expected_ty: i64, func_id: i64): i64 {
         var sid: i64 = sym_lookup(cc_lo(np), cc_hi(np), func_id);
         if (sid < 0) { return 0; }
         var sb: i64 = sid * 8;
-        var sk: i64 = sym_buf[sb + 0];
+        var sk: i64 = sym_get(sb + 0);
         if (sk == 5 || sk == 6) {
             diag_add_error(217, 2, line, col, len);
         }
-        var st: i64 = sym_buf[sb + 1];
+        var st: i64 = sym_get(sb + 1);
         var is_c: i64 = 0;
-        if ((sym_buf[sb + 5] & 2) != 0) { is_c = 1; }
+        if ((sym_get(sb + 5) & 2) != 0) { is_c = 1; }
         ty_set(id, st, is_c, 0, 0);
         return st;
     }
@@ -252,7 +252,7 @@ function tc_check_expr(id: i64, expected_ty: i64, func_id: i64): i64 {
         var asid: i64 = sym_lookup(cc_lo(anp), cc_hi(anp), func_id);
         if (asid < 0) { return 0; }
         var asb: i64 = asid * 8;
-        var ask: i64 = sym_buf[asb + 0];
+        var ask: i64 = sym_get(asb + 0);
         if (ask != 5 && ask != 6) {
             diag_add_error(217, 2, line, col, len);
         }
@@ -260,7 +260,7 @@ function tc_check_expr(id: i64, expected_ty: i64, func_id: i64): i64 {
         if (it != 1) {
             diag_add_error(216, 2, ast_line(ast_c0(id)), ast_col(ast_c0(id)), ast_len(ast_c0(id)));
         }
-        var et: i64 = sym_buf[asb + 1];
+        var et: i64 = sym_get(asb + 1);
         ty_set(id, et, 0, 0, 0);
         return et;
     }
@@ -425,9 +425,9 @@ function tc_check_stmt(id: i64, func_id: i64, ret_ty: i64): void {
         var sid: i64 = sym_lookup(cc_lo(anp), cc_hi(anp), func_id);
         if (sid >= 0) {
             var sb: i64 = sid * 8;
-            if ((sym_buf[sb + 5] & 2) != 0) { diag_add_error(203, 2, line, col, len); }
-            if (sym_buf[sb + 0] == 5 || sym_buf[sb + 0] == 6) { diag_add_error(217, 2, line, col, len); }
-            var lt: i64 = sym_buf[sb + 1];
+            if ((sym_get(sb + 5) & 2) != 0) { diag_add_error(203, 2, line, col, len); }
+            if (sym_get(sb + 0) == 5 || sym_get(sb + 0) == 6) { diag_add_error(217, 2, line, col, len); }
+            var lt: i64 = sym_get(sb + 1);
             var rt: i64 = tc_check_expr(ast_c0(id), lt, func_id);
             if (rt != lt) { diag_add_error(210, 2, line, col, len); }
         }
@@ -438,12 +438,12 @@ function tc_check_stmt(id: i64, func_id: i64, ret_ty: i64): void {
         var isid: i64 = sym_lookup(cc_lo(inp), cc_hi(inp), func_id);
         if (isid >= 0) {
             var isb: i64 = isid * 8;
-            if (sym_buf[isb + 0] != 5 && sym_buf[isb + 0] != 6) { diag_add_error(217, 2, line, col, len); }
-            if ((sym_buf[isb + 5] & 2) != 0) { diag_add_error(218, 2, line, col, len); }
+            if (sym_get(isb + 0) != 5 && sym_get(isb + 0) != 6) { diag_add_error(217, 2, line, col, len); }
+            if ((sym_get(isb + 5) & 2) != 0) { diag_add_error(218, 2, line, col, len); }
             if (tc_check_expr(ast_c0(id), 1, func_id) != 1) {
                 diag_add_error(216, 2, ast_line(ast_c0(id)), ast_col(ast_c0(id)), ast_len(ast_c0(id)));
             }
-            var elem_t: i64 = sym_buf[isb + 1];
+            var elem_t: i64 = sym_get(isb + 1);
             if (tc_check_expr(ast_c1(id), elem_t, func_id) != elem_t) {
                 diag_add_error(210, 2, line, col, len);
             }
@@ -510,7 +510,7 @@ function type_checker_run(): i64 {
     var acnt: i64 = g_state[6] * 4;
     var i: i64 = 0;
     while (i < acnt) {
-        type_buf[i] = 0;
+        if (!type_set(i, 0)) { g_state[36] = 1; }
         i = i + 1;
     }
 

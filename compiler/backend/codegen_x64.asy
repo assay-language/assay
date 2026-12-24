@@ -175,10 +175,10 @@ function cg_emit_oob_check(len: i64): void {
 
 function cg_emit_func_ir(fid: i64): void {
     var fb: i64 = fid * 8;
-    var pcnt: i64 = func_buf[fb + 2];
-    var fbytes: i64 = func_buf[fb + 4];
-    var start: i64 = func_buf[fb + 5];
-    var cnt: i64 = func_buf[fb + 6];
+    var pcnt: i64 = func_get(fb + 2);
+    var fbytes: i64 = func_get(fb + 4);
+    var start: i64 = func_get(fb + 5);
+    var cnt: i64 = func_get(fb + 6);
     var end: i64 = start + cnt;
 
     // f<fid>:\n pushq %rbp; movq %rsp, %rbp; subq $<fbytes>, %rsp
@@ -766,10 +766,10 @@ function cg_emit_bss(): void {
     var s: i64 = 0;
     while (s < scnt) {
         var sb: i64 = s * 8;
-        if (sym_buf[sb + 0] == 6) {
-            var sid: i64 = sym_buf[sb + 2];
-            var alen: i64 = cc_lo(sym_buf[sb + 7]);
-            var eb: i64 = mc_type_bytes(sym_buf[sb + 1]);
+        if (sym_get(sb + 0) == 6) {
+            var sid: i64 = sym_get(sb + 2);
+            var alen: i64 = cc_lo(sym_get(sb + 7));
+            var eb: i64 = mc_type_bytes(sym_get(sb + 1));
             cg_b(115); cg_int(sid); cg_b(58); cg_sp();
             cg_b(46); cg_b(115); cg_b(112); cg_b(97); cg_b(99); cg_b(101); cg_sp();
             cg_int(alen * eb); cg_nl();

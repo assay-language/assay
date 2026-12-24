@@ -334,8 +334,8 @@ function diag_print_mem_table(): void {
     var col_w: i64 = 12;
     var i: i64 = 0;
     while (i < fcnt) {
-        var fsid: i64 = func_buf[i * 8 + 0];
-        var nlen: i64 = cc_hi(sym_buf[fsid * 8 + 6]);
+        var fsid: i64 = func_get(i * 8 + 0);
+        var nlen: i64 = cc_hi(sym_get(fsid * 8 + 6));
         if (nlen > col_w) {
             col_w = nlen;
         }
@@ -375,8 +375,8 @@ function diag_print_mem_table(): void {
     i = 0;
     while (i < fcnt) {
         var b: i64 = i * 8;
-        var fsid2: i64 = func_buf[i * 8 + 0];
-        var packed_name: i64 = sym_buf[fsid2 * 8 + 6];
+        var fsid2: i64 = func_get(i * 8 + 0);
+        var packed_name: i64 = sym_get(fsid2 * 8 + 6);
         var noff: i64 = cc_lo(packed_name);
         var nlen2: i64 = cc_hi(packed_name);
 
@@ -387,19 +387,19 @@ function diag_print_mem_table(): void {
         }
 
         diag_put_gutter();
-        diag_put_u64_pad(mem_report_buf[b + 0], 5);
+        diag_put_u64_pad(mrep_get(b + 0), 5);
         write_byte(32); write_byte(66);
 
         diag_put_gutter();
-        diag_put_u64_pad(mem_report_buf[b + 1], 5);
+        diag_put_u64_pad(mrep_get(b + 1), 5);
         write_byte(32); write_byte(66);
 
         diag_put_gutter();
-        diag_put_u64_pad(mem_report_buf[b + 2], 5);
+        diag_put_u64_pad(mrep_get(b + 2), 5);
         write_byte(32); write_byte(66);
 
         diag_put_gutter();
-        if (mem_report_buf[b + 3] == 0) {
+        if (mrep_get(b + 3) == 0) {
             diag_esc_seq(3);
             write_byte(66); write_byte(79); write_byte(85);
             write_byte(78); write_byte(68); write_byte(69); write_byte(68);

@@ -40,7 +40,7 @@ function verdict_checker_run(): i64 {
 
     // Optional --test-tamper-ir: flip a bit in IR before re-verifying ID3
     if (g_state[4] != 0 && g_state[11] > 0) {
-        ir_buf[0] = ir_buf[0] ^ 1;
+        ir_set(0, ir_get(0) ^ 1);
     }
 
     // Independent hash chain recomputation

@@ -32,7 +32,7 @@ function cc_src_byte(idx: i64): i64 {
     if (idx < 0 || idx >= g_state[0]) {
         return 0;
     }
-    return cc_u8_to_i64(source_buf[idx]);
+    return cc_u8_to_i64(src_get_u8(idx));
 }
 
 function cc_pack(a: i64, b: i64): i64 {
@@ -129,48 +129,43 @@ function cc_keyword_kind(off: i64, len: i64): i64 {
 
 function cc_emit_tok(kind: i64, line: i64, col: i64, off: i64, len: i64, val: i64): bool {
     var idx: i64 = g_state[5];
-    if (idx >= 131072) {
-        g_state[36] = 1;
-        diag_add_error(3, 0, line, col, len);
-        return false;
-    }
     var b: i64 = idx * 4;
-    tokens_buf[b + 0] = kind;
-    tokens_buf[b + 1] = cc_pack(line, col);
-    tokens_buf[b + 2] = cc_pack(off, len);
-    tokens_buf[b + 3] = val;
+    if (!tok_set(b + 0, kind)) { g_state[36] = 1; diag_add_error(3, 0, line, col, len); return false; }
+    tok_set(b + 1, cc_pack(line, col));
+    tok_set(b + 2, cc_pack(off, len));
+    tok_set(b + 3, val);
     g_state[5] = idx + 1;
     return true;
 }
 
 function tk_kind(i: i64): i64 {
     if (i < 0 || i >= g_state[5]) { return 0; }
-    return tokens_buf[i * 4 + 0];
+    return tok_get(i * 4 + 0);
 }
 
 function tk_line(i: i64): i64 {
     if (i < 0 || i >= g_state[5]) { return 1; }
-    return cc_lo(tokens_buf[i * 4 + 1]);
+    return cc_lo(tok_get(i * 4 + 1));
 }
 
 function tk_col(i: i64): i64 {
     if (i < 0 || i >= g_state[5]) { return 1; }
-    return cc_hi(tokens_buf[i * 4 + 1]);
+    return cc_hi(tok_get(i * 4 + 1));
 }
 
 function tk_off(i: i64): i64 {
     if (i < 0 || i >= g_state[5]) { return 0; }
-    return cc_lo(tokens_buf[i * 4 + 2]);
+    return cc_lo(tok_get(i * 4 + 2));
 }
 
 function tk_len(i: i64): i64 {
     if (i < 0 || i >= g_state[5]) { return 0; }
-    return cc_hi(tokens_buf[i * 4 + 2]);
+    return cc_hi(tok_get(i * 4 + 2));
 }
 
 function tk_val(i: i64): i64 {
     if (i < 0 || i >= g_state[5]) { return 0; }
-    return tokens_buf[i * 4 + 3];
+    return tok_get(i * 4 + 3);
 }
 
 // ---- Lexer ----
@@ -360,59 +355,58 @@ function cc_lex(): bool {
 
 function ast_alloc(kind: i64, line: i64, col: i64, len: i64): i64 {
     var id: i64 = g_state[6];
-    if (id >= 65536) {
+    var b: i64 = id * 8;
+    if (!ast_set(b + 7, 0)) {
         g_state[36] = 1;
         diag_add_error(3, 0, line, col, len);
         return 0 - 1;
     }
-    var b: i64 = id * 8;
-    ast_buf[b + 0] = kind;
-    ast_buf[b + 1] = 0;
-    ast_buf[b + 2] = line;
-    ast_buf[b + 3] = col;
-    ast_buf[b + 4] = len;
-    ast_buf[b + 5] = cc_pack(0 - 1, 0 - 1);
-    ast_buf[b + 6] = cc_pack(0 - 1, 0 - 1);
-    ast_buf[b + 7] = 0;
+    if (!ast_set(b + 0, kind)) { return 0 - 1; }
+    if (!ast_set(b + 1, 0)) { return 0 - 1; }
+    if (!ast_set(b + 2, line)) { return 0 - 1; }
+    if (!ast_set(b + 3, col)) { return 0 - 1; }
+    if (!ast_set(b + 4, len)) { return 0 - 1; }
+    if (!ast_set(b + 5, cc_pack(0 - 1, 0 - 1))) { return 0 - 1; }
+    if (!ast_set(b + 6, cc_pack(0 - 1, 0 - 1))) { return 0 - 1; }
     g_state[6] = id + 1;
     return id;
 }
 
-function ast_kind(id: i64): i64 { return ast_buf[id * 8 + 0]; }
-function ast_type(id: i64): i64 { return ast_buf[id * 8 + 1]; }
-function ast_line(id: i64): i64 { return ast_buf[id * 8 + 2]; }
-function ast_col(id: i64): i64 { return ast_buf[id * 8 + 3]; }
-function ast_len(id: i64): i64 { return ast_buf[id * 8 + 4]; }
-function ast_c0(id: i64): i64 { return cc_lo(ast_buf[id * 8 + 5]); }
-function ast_c1(id: i64): i64 { return cc_hi(ast_buf[id * 8 + 5]); }
-function ast_c2(id: i64): i64 { return cc_lo(ast_buf[id * 8 + 6]); }
-function ast_next(id: i64): i64 { return cc_hi(ast_buf[id * 8 + 6]); }
-function ast_val(id: i64): i64 { return ast_buf[id * 8 + 7]; }
+function ast_kind(id: i64): i64 { return ast_get(id * 8 + 0); }
+function ast_type(id: i64): i64 { return ast_get(id * 8 + 1); }
+function ast_line(id: i64): i64 { return ast_get(id * 8 + 2); }
+function ast_col(id: i64): i64 { return ast_get(id * 8 + 3); }
+function ast_len(id: i64): i64 { return ast_get(id * 8 + 4); }
+function ast_c0(id: i64): i64 { return cc_lo(ast_get(id * 8 + 5)); }
+function ast_c1(id: i64): i64 { return cc_hi(ast_get(id * 8 + 5)); }
+function ast_c2(id: i64): i64 { return cc_lo(ast_get(id * 8 + 6)); }
+function ast_next(id: i64): i64 { return cc_hi(ast_get(id * 8 + 6)); }
+function ast_val(id: i64): i64 { return ast_get(id * 8 + 7); }
 
-function ast_set_type(id: i64, t: i64): void { ast_buf[id * 8 + 1] = t; return; }
-function ast_set_val(id: i64, v: i64): void { ast_buf[id * 8 + 7] = v; return; }
+function ast_set_type(id: i64, t: i64): void { if (!ast_set(id * 8 + 1, t)) { g_state[36] = 1; } return; }
+function ast_set_val(id: i64, v: i64): void { if (!ast_set(id * 8 + 7, v)) { g_state[36] = 1; } return; }
 
 function ast_set_c0(id: i64, c: i64): void {
     var b: i64 = id * 8 + 5;
-    ast_buf[b] = cc_pack(c, cc_hi(ast_buf[b]));
+    if (!ast_set(b, cc_pack(c, cc_hi(ast_get(b))))) { g_state[36] = 1; }
     return;
 }
 
 function ast_set_c1(id: i64, c: i64): void {
     var b: i64 = id * 8 + 5;
-    ast_buf[b] = cc_pack(cc_lo(ast_buf[b]), c);
+    if (!ast_set(b, cc_pack(cc_lo(ast_get(b)), c))) { g_state[36] = 1; }
     return;
 }
 
 function ast_set_c2(id: i64, c: i64): void {
     var b: i64 = id * 8 + 6;
-    ast_buf[b] = cc_pack(c, cc_hi(ast_buf[b]));
+    if (!ast_set(b, cc_pack(c, cc_hi(ast_get(b))))) { g_state[36] = 1; }
     return;
 }
 
 function ast_set_next(id: i64, n: i64): void {
     var b: i64 = id * 8 + 6;
-    ast_buf[b] = cc_pack(cc_lo(ast_buf[b]), n);
+    if (!ast_set(b, cc_pack(cc_lo(ast_get(b)), n))) { g_state[36] = 1; }
     return;
 }
 
@@ -536,27 +530,26 @@ function cc_find_builtin(off: i64, len: i64): i64 {
 
 function sym_add(kind: i64, ty: i64, scope: i64, func: i64, name_pair: i64, extra_pair: i64): i64 {
     var id: i64 = g_state[8];
-    if (id >= 8192) {
+    var b: i64 = id * 8;
+    if (!sym_set(b + 7, extra_pair)) {
         g_state[36] = 1;
         diag_add_error(3, 0, 1, 1, 0);
         return 0 - 1;
     }
-    var b: i64 = id * 8;
-    sym_buf[b + 0] = kind;
-    sym_buf[b + 1] = ty;
-    sym_buf[b + 2] = 0;
-    sym_buf[b + 3] = scope;
-    sym_buf[b + 4] = func;
-    sym_buf[b + 5] = 0;
-    sym_buf[b + 6] = name_pair;
-    sym_buf[b + 7] = extra_pair;
+    if (!sym_set(b + 0, kind)) { return 0 - 1; }
+    if (!sym_set(b + 1, ty)) { return 0 - 1; }
+    if (!sym_set(b + 2, 0)) { return 0 - 1; }
+    if (!sym_set(b + 3, scope)) { return 0 - 1; }
+    if (!sym_set(b + 4, func)) { return 0 - 1; }
+    if (!sym_set(b + 5, 0)) { return 0 - 1; }
+    if (!sym_set(b + 6, name_pair)) { return 0 - 1; }
     g_state[8] = id + 1;
     return id;
 }
 
 function sym_set_flags(id: i64, flags: i64): void {
     if (id >= 0) {
-        sym_buf[id * 8 + 5] = flags;
+        if (!sym_set(id * 8 + 5, flags)) { g_state[36] = 1; }
     }
     return;
 }
@@ -565,8 +558,8 @@ function sym_find_in_scope(off: i64, len: i64, scope: i64, func: i64): i64 {
     var i: i64 = g_state[8] - 1;
     while (i >= 0) {
         var b: i64 = i * 8;
-        if (sym_buf[b + 3] == scope && sym_buf[b + 4] == func) {
-            var np: i64 = sym_buf[b + 6];
+        if (sym_get(b + 3) == scope && sym_get(b + 4) == func) {
+            var np: i64 = sym_get(b + 6);
             if (cc_hi(np) == len && mem_eq_src(cc_lo(np), off, len)) {
                 return i;
             }
@@ -580,8 +573,8 @@ function sym_lookup(off: i64, len: i64, func: i64): i64 {
     var i: i64 = g_state[8] - 1;
     while (i >= 0) {
         var b: i64 = i * 8;
-        if (sym_buf[b + 3] == 0 || sym_buf[b + 4] == func) {
-            var np: i64 = sym_buf[b + 6];
+        if (sym_get(b + 3) == 0 || sym_get(b + 4) == func) {
+            var np: i64 = sym_get(b + 6);
             if (cc_hi(np) == len && mem_eq_src(cc_lo(np), off, len)) {
                 return i;
             }
@@ -1153,7 +1146,7 @@ function code_checker_run(): i64 {
                 if (cc_peek() == 12) { is_c = 1; }
                 item = cc_parse_var_decl(is_c);
                 if (item >= 0) {
-                    ast_buf[item * 8 + 0] = 14; // NODE_STATIC_ARRAY
+                    if (!ast_set(item * 8 + 0, 14)) { g_state[36] = 1; } // NODE_STATIC_ARRAY
                 }
             } else {
                 var p: i64 = g_state[32];
