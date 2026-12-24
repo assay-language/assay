@@ -458,6 +458,12 @@ function cc_parse_type(): i64 {
 // ---- Built-in name lookup (negative sentinel IDs) ----
 
 function cc_find_builtin(off: i64, len: i64): i64 {
+    if (len == 4 && cc_kw_match4(off, 109, 109, 97, 112)) {
+        return 0 - 114; // mmap
+    }
+    if (len == 6 && cc_kw_match3(off, 109, 117, 110) && cc_kw_match3(off + 3, 109, 97, 112)) {
+        return 0 - 115; // munmap
+    }
     if (len == 7 && cc_kw_match4(off, 97, 114, 103, 95) && cc_kw_match3(off + 4, 108, 101, 110)) {
         return 0 - 101; // arg_len
     }

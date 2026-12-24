@@ -7,7 +7,7 @@ function vc_audit_ir(): bool {
     var i: i64 = 0;
     while (i < cnt) {
         var op: i64 = ir_op(i);
-        if (op < 1 || op > 49) {
+        if (op < 1 || op > 51) {
             diag_add_error(402, 4, 1, 1, 1);
             return false;
         }

@@ -30,7 +30,7 @@
 - **Files:** `compiler/frontend/code_checker.asy`, `compiler/checkers/type_checker.asy`, `compiler/ir/ir_lower.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Allow opening files for reading/writing from a `str` path (in addition to `argv[i]`), so pure Assay programs can open files by name without CLI args.
 
-### [ ] Stage 5 — Minimal `mmap` / `munmap` Primitives
+### [~] Stage 5 — Minimal `mmap` / `munmap` Primitives
 - **Files:** `compiler/ir/ir_lower.asy`, `compiler/checkers/verdict_checker.asy`, `compiler/backend/codegen_x64.asy`, `tests/`
 - **Task:** Expose bare Linux `mmap`/`munmap` primitives and add them to the Final Verdict syscall allowlist so allocators, growable lists, and compiler arenas can be built in pure Assay on top.
 
