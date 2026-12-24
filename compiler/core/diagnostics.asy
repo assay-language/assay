@@ -112,9 +112,241 @@ function diag_put_stage_name(stage: i64): void {
     return;
 }
 
-function diag_print_card(code: i64, stage: i64, line: i64, col: i64, len: i64, is_warn: i64): void {
+function diag_put_str(s: str): void {
+    var i: i64 = 0;
+    var n: i64 = str_len(s);
+    while (i < n) {
+        write_byte(str_byte(s, i));
+        i = i + 1;
+    }
+    return;
+}
+
+function diag_put_u64_zpad3(val: i64): void {
+    if (val < 10) {
+        write_byte(48);
+        write_byte(48);
+    } else {
+        if (val < 100) {
+            write_byte(48);
+        }
+    }
+    io_put_u64(val);
+    return;
+}
+
+function diag_stage_name_len(stage: i64): i64 {
+    if (stage == 0) { return 6; } // SYSTEM
+    if (stage == 1) { return 4; } // CODE
+    if (stage == 2) { return 4; } // TYPE
+    if (stage == 3) { return 6; } // MEMORY
+    return 7;                     // VERDICT
+}
+
+function diag_i64_to_u8(v: i64): u8 {
+    var r: u8 = 0;
+    if ((v & 128) != 0) { r = r | 128; }
+    if ((v & 64) != 0) { r = r | 64; }
+    if ((v & 32) != 0) { r = r | 32; }
+    if ((v & 16) != 0) { r = r | 16; }
+    if ((v & 8) != 0) { r = r | 8; }
+    if ((v & 4) != 0) { r = r | 4; }
+    if ((v & 2) != 0) { r = r | 2; }
+    if ((v & 1) != 0) { r = r | 1; }
+    return r;
+}
+
+function diag_basename_start(arg_idx: i64): i64 {
+    var n: i64 = arg_len(arg_idx);
+    var start: i64 = 0;
+    var i: i64 = 0;
+    while (i < n) {
+        var b: i64 = arg_byte(arg_idx, i);
+        if (b == 47 || b == 92) {
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    return start;
+}
+
+function diag_put_basename(arg_idx: i64, start: i64): void {
+    var n: i64 = arg_len(arg_idx);
+    var i: i64 = start;
+    while (i < n) {
+        write_byte(diag_i64_to_u8(arg_byte(arg_idx, i)));
+        i = i + 1;
+    }
+    return;
+}
+
+function diag_src_line_start(target: i64): i64 {
+    if (target <= 0) { return 0 - 1; }
+    var slen: i64 = g_state[0];
+    var pos: i64 = 0;
+    var cur: i64 = 1;
+    while (cur < target) {
+        if (pos >= slen) { return 0 - 1; }
+        if (src_get_u8(pos) == 10) {
+            cur = cur + 1;
+        }
+        pos = pos + 1;
+    }
+    if (pos >= slen && target > 1) { return 0 - 1; }
+    return pos;
+}
+
+function diag_src_line_len(start: i64): i64 {
+    var slen: i64 = g_state[0];
+    var pos: i64 = start;
+    while (pos < slen) {
+        var b: u8 = src_get_u8(pos);
+        if (b == 10 || b == 13) {
+            return pos - start;
+        }
+        pos = pos + 1;
+    }
+    return pos - start;
+}
+
+function diag_put_src_line(start: i64, lcount: i64): void {
+    var i: i64 = 0;
+    while (i < lcount) {
+        write_byte(src_get_u8(start + i));
+        i = i + 1;
+    }
+    return;
+}
+
+function diag_get_msg(code: i64, is_warn: i64): str {
+    if (is_warn != 0) {
+        if (code == 301) { return "unused variable wastes stack frame bytes"; }
+        return "unspecified warning";
+    }
+    if (code == 1) { return "invalid CLI arguments or unreadable input file"; }
+    if (code == 2) { return "failed to read or write file"; }
+    if (code == 3) { return "compiler arena allocation or capacity error"; }
+
+    if (code == 101) { return "unexpected or invalid character"; }
+    if (code == 102) { return "unexpected token or syntax error"; }
+    if (code == 103) { return "missing semicolon ';'"; }
+    if (code == 104) { return "missing '(' or ')'"; }
+    if (code == 105) { return "missing '{' or '}'"; }
+    if (code == 106) { return "missing initial value in variable declaration"; }
+    if (code == 107) { return "missing required entry point 'function main(): i64'"; }
+    if (code == 108) { return "duplicate symbol name in the same scope"; }
+    if (code == 109) { return "undefined variable or function"; }
+    if (code == 110) { return "'break' or 'continue' used outside a loop"; }
+    if (code == 111) { return "non-void function may finish without returning a value"; }
+    if (code == 112) { return "too many function parameters (max 6)"; }
+    if (code == 113) { return "identifier too long (> 31 bytes) or integer literal overflow"; }
+    if (code == 114) { return "'function main' must take zero parameters and return 'i64'"; }
+    if (code == 115) { return "missing '[' or ']'"; }
+    if (code == 116) { return "invalid array length (must be positive constant >= 1)"; }
+    if (code == 117) { return "nested arrays or array parameters/returns are not allowed"; }
+    if (code == 118) { return "invalid array initializer"; }
+
+    if (code == 201) { return "condition in 'if', 'while', or 'for' must have type 'bool'"; }
+    if (code == 202) { return "operand type mismatch for operator"; }
+    if (code == 203) { return "cannot reassign immutable 'const' variable"; }
+    if (code == 204) { return "integer literal out of range for type 'u8'"; }
+    if (code == 205) { return "'void' cannot be used as a variable or parameter type"; }
+    if (code == 206) { return "function call argument count does not match signature"; }
+    if (code == 207) { return "function call argument type does not match signature"; }
+    if (code == 208) { return "return value type does not match function signature"; }
+    if (code == 209) { return "'write(x);' requires an argument of type 'i64'"; }
+    if (code == 210) { return "assigned expression type does not match variable type"; }
+    if (code == 211) { return "'void' function call cannot be used as a value"; }
+    if (code == 212) { return "return value presence does not match function return type"; }
+    if (code == 213) { return "array element type cannot be 'void'"; }
+    if (code == 214) { return "array initializer length does not match declared length"; }
+    if (code == 215) { return "array initializer element type does not match array element type"; }
+    if (code == 216) { return "array index must have type 'i64'"; }
+    if (code == 217) { return "cannot index non-array symbol or use array name as a value"; }
+    if (code == 218) { return "cannot assign to element of immutable 'const' array"; }
+    if (code == 219) { return "built-in function argument count or type mismatch"; }
+
+    if (code == 301) { return "constant division by zero detected"; }
+    if (code == 302) { return "constant modulo by zero detected"; }
+    if (code == 303) { return "stack slot index out of bounds"; }
+    if (code == 304) { return "function stack frame exceeds safety limit"; }
+    if (code == 305) { return "constant array index out of bounds"; }
+    if (code == 306) { return "static array total .bss size exceeds safety limit"; }
+
+    if (code == 401) { return "stage ID chain mismatch (skipped, reordered, or tampered IR)"; }
+    if (code == 402) { return "IR jump target label missing or invalid opcode"; }
+    if (code == 403) { return "IR stack slot index exceeds function frame_slots"; }
+    if (code == 404) { return "IR instruction operand type mismatch"; }
+    if (code == 405) { return "non-void function missing terminal OP_RET in IR"; }
+    if (code == 406) { return "disallowed opcode or syscall detected in IR"; }
+    if (code == 407) { return "function stack frame exceeds verdict cap"; }
+    if (code == 408) { return "invalid array id or out-of-bounds static array in IR"; }
+
+    return "unspecified diagnostic";
+}
+
+function diag_get_hint(code: i64, is_warn: i64): str {
+    if (is_warn != 0) {
+        if (code == 301) { return "remove this variable or read it in an expression"; }
+        return "";
+    }
+    if (code == 1) { return "usage: assay <input.asy> <output> [--dump-ir] [--no-color] [--elf64]"; }
+    if (code == 103) { return "every statement in Assay must end with ';'"; }
+    if (code == 104) { return "conditions in 'if', 'while', and 'for' must be wrapped in '( )'"; }
+    if (code == 105) { return "blocks in functions, 'if', 'else', 'while', and 'for' require '{ }'"; }
+    if (code == 106) { return "Assay requires both type and value: var x: i64 = 0;"; }
+    if (code == 107) { return "add: function main(): i64 { return 0; }"; }
+    if (code == 111) { return "ensure every branch ends with 'return <expr>;'"; }
+    if (code == 114) { return "signature must be exactly: function main(): i64"; }
+    if (code == 201) { return "use a comparison like 'x > 0' instead of an integer"; }
+    if (code == 203) { return "declare the variable with 'var' if it needs to change"; }
+    if (code == 204) { return "use a value in 0..255, or change the type to 'i64'"; }
+    if (code == 209) { return "only 'i64' values are supported by write()"; }
+    if (code == 212) { return "non-void functions need 'return <expr>;'; void uses 'return;'"; }
+    if (code == 401) { return "IR or metadata changed after an earlier checker signed it"; }
+    return "";
+}
+
+function diag_put_card_bar(): void {
     diag_esc_seq(2);
-    write_byte(43); write_byte(45);
+    diag_put_utf8_3(226, 148, 130);
+    write_byte(32);
+    write_byte(32);
+    diag_esc_seq(0);
+    return;
+}
+
+function diag_put_card_bar_nl(): void {
+    diag_esc_seq(2);
+    diag_put_utf8_3(226, 148, 130);
+    diag_esc_seq(0);
+    io_put_nl();
+    return;
+}
+
+function diag_print_card(code: i64, stage: i64, line: i64, col: i64, len: i64, is_warn: i64): void {
+    // Visible header width (inner target = 62, matching stage0 card layout)
+    var used: i64 = diag_stage_name_len(stage) + 8; // "[" + stage + "] " + "E" + 3 digits + " "
+    var has_loc: bool = line > 0;
+    var in_idx: i64 = g_state[1];
+    var bstart: i64 = 0;
+    var blen: i64 = 0;
+    if (has_loc) {
+        if (in_idx > 0) {
+            bstart = diag_basename_start(in_idx);
+            blen = arg_len(in_idx) - bstart;
+        }
+        used = used + blen + diag_u64_len(line) + diag_u64_len(col) + 4; // " " + ":" + ":" + " "
+    }
+
+    var dashes: i64 = 62 - used;
+    if (dashes < 2) { dashes = 2; }
+    var bot_dashes: i64 = used + dashes + 2;
+
+    // Top border: ╭─[STAGE] E### ─── file:line:col ─╮
+    diag_esc_seq(2);
+    diag_put_utf8_3(226, 149, 173); // ╭
+    diag_put_utf8_3(226, 148, 128); // ─
     diag_esc_seq(5);
     write_byte(91);
     diag_put_stage_name(stage);
@@ -127,20 +359,106 @@ function diag_print_card(code: i64, stage: i64, line: i64, col: i64, len: i64, i
         diag_esc_seq(4);
         write_byte(87);
     }
-    io_put_u64(code);
+    diag_put_u64_zpad3(code);
     diag_esc_seq(0);
-    if (line > 0) {
+    diag_esc_seq(2);
+    write_byte(32);
+    diag_put_utf8_h_rep(dashes);
+    if (has_loc) {
         write_byte(32);
+        if (in_idx > 0) {
+            diag_put_basename(in_idx, bstart);
+        }
+        write_byte(58);
         io_put_u64(line);
         write_byte(58);
         io_put_u64(col);
-        if (len > 0) {
+        write_byte(32);
+    }
+    diag_put_utf8_3(226, 148, 128); // ─
+    diag_put_utf8_3(226, 149, 174); // ╮
+    diag_esc_seq(0);
+    io_put_nl();
+
+    // Message line: │  <msg>
+    diag_put_card_bar();
+    diag_put_str(diag_get_msg(code, is_warn));
+    io_put_nl();
+
+    // Source snippet (1 context line + target line + caret underline)
+    if (has_loc && g_state[0] > 0) {
+        var tstart: i64 = diag_src_line_start(line);
+        if (tstart >= 0) {
+            diag_put_card_bar_nl();
+
+            if (line > 1) {
+                var cstart: i64 = diag_src_line_start(line - 1);
+                if (cstart >= 0) {
+                    var clen: i64 = diag_src_line_len(cstart);
+                    diag_esc_seq(2);
+                    diag_put_utf8_3(226, 148, 130);
+                    write_byte(32);
+                    diag_put_u64_pad(line - 1, 3);
+                    write_byte(32);
+                    diag_put_utf8_3(226, 148, 130);
+                    write_byte(32);
+                    diag_put_src_line(cstart, clen);
+                    diag_esc_seq(0);
+                    io_put_nl();
+                }
+            }
+
+            var tlen: i64 = diag_src_line_len(tstart);
+            diag_esc_seq(2);
+            diag_put_utf8_3(226, 148, 130);
             write_byte(32);
-            write_byte(40);
-            io_put_u64(len);
-            write_byte(41);
+            diag_esc_seq(0);
+            diag_put_u64_pad(line, 3);
+            diag_put_gutter();
+            diag_put_src_line(tstart, tlen);
+            io_put_nl();
+
+            // Underline row: │     │ <spaces>^^^
+            diag_esc_seq(2);
+            diag_put_utf8_3(226, 148, 130);
+            diag_put_repeat(32, 5);
+            diag_put_utf8_3(226, 148, 130);
+            write_byte(32);
+            diag_esc_seq(0);
+            if (col > 1) {
+                diag_put_repeat(32, col - 1);
+            }
+            if (is_warn == 0) {
+                diag_esc_seq(1);
+            } else {
+                diag_esc_seq(4);
+            }
+            var caret_len: i64 = len;
+            if (caret_len <= 0) { caret_len = 1; }
+            diag_put_repeat(94, caret_len);
+            diag_esc_seq(0);
+            io_put_nl();
         }
     }
+
+    // Optional hint line
+    var hint: str = diag_get_hint(code, is_warn);
+    if (str_len(hint) > 0) {
+        diag_put_card_bar_nl();
+        diag_put_card_bar();
+        diag_esc_seq(5);
+        diag_put_str("hint: ");
+        diag_esc_seq(0);
+        diag_put_str(hint);
+        io_put_nl();
+    }
+
+    // Bottom border: ╰───...───╯
+    diag_esc_seq(2);
+    diag_put_utf8_3(226, 149, 176); // ╰
+    diag_put_utf8_h_rep(bot_dashes);
+    diag_put_utf8_3(226, 149, 175); // ╯
+    diag_esc_seq(0);
     io_put_nl();
     return;
 }
