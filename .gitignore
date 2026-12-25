@@ -1,6 +1,6 @@
 # Build outputs (binaries, object files, generated assembly)
 build/
-archive/
+# archive/
 *.o
 *.out
 
